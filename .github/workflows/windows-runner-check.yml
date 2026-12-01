@@ -34,44 +34,53 @@ jobs:
       - name: Install Blender MCP and Agent Skills
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git "$env:RUNNER_TEMP\mcp-for-blender"
-          git clone --depth 1 https://github.com/EL4CTEO/blender-skills.git "$env:RUNNER_TEMP\blender-skills"
-          if ($LASTEXITCODE -ne 0) { throw "Could not clone Blender skills repositories." }
+          $mcpRepo = Join-Path $env:RUNNER_TEMP "mcp-for-blender"
+          $skillsRepo = Join-Path $env:RUNNER_TEMP "blender-skills"
+          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git $mcpRepo
+          if ($LASTEXITCODE -ne 0) { throw "Could not clone mcp-for-blender." }
+          git clone --depth 1 https://github.com/EL4CTEO/blender-skills.git $skillsRepo
+          if ($LASTEXITCODE -ne 0) { throw "Could not clone blender-skills." }
 
           Write-Host "Installing uv (official installer)..."
           irm https://astral.sh/uv/install.ps1 | iex
           $uvExe = Join-Path $HOME ".local\bin\uv.exe"
-          if (-not (Test-Path $uvExe)) {
-            $uvCommand = Get-Command uv.exe -ErrorAction SilentlyContinue
-            if ($uvCommand) { $uvExe = $uvCommand.Source } else { throw "uv installation did not produce uv.exe." }
-          }
+          $uvxExe = Join-Path $HOME ".local\bin\uvx.exe"
+          if (-not (Test-Path $uvExe)) { throw "uv.exe was not installed." }
+          if (-not (Test-Path $uvxExe)) { throw "uvx.exe was not installed." }
           & $uvExe --version
 
-          Write-Host "Installing Blender MCP package and Blender addon..."
-          $uvxExe = Join-Path $HOME ".local\bin\uvx.exe"
-          if (-not (Test-Path $uvxExe)) {
-            $uvxCommand = Get-Command uvx.exe -ErrorAction SilentlyContinue
-            if ($uvxCommand) { $uvxExe = $uvxCommand.Source } else { throw "uvx.exe not found after uv installation." }
-          }
+          # Blender's per-user add-on directory may not exist until Blender has
+          # been launched once. Create it explicitly and tell the official
+          # installer where to place the add-on.
+          $blenderVersion = "5.3"
+          $addonDir = Join-Path $env:APPDATA "Blender Foundation\Blender\$blenderVersion\scripts\addons"
+          New-Item -ItemType Directory -Force -Path $addonDir | Out-Null
+          $env:BLENDERMCP_ADDONS_DIR = $addonDir
+          Write-Host "Installing MCP add-on into $addonDir"
           & $uvxExe mcp-for-blender install-addon
-          if ($LASTEXITCODE -ne 0) { throw "Blender MCP addon installation failed." }
+          if ($LASTEXITCODE -ne 0) { throw "Blender MCP add-on installation failed." }
+          if (-not (Test-Path (Join-Path $addonDir "addon.py"))) {
+            $addon = Get-ChildItem $addonDir -Filter "addon.py" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $addon) { throw "MCP add-on files were not found in the Blender add-ons directory." }
+          }
           & $uvxExe mcp-for-blender --help
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP server package verification failed." }
 
-          Write-Host "Installing Blender Agent Skills for supported agent skill directories..."
-          Push-Location "$env:RUNNER_TEMP\blender-skills"
+          Write-Host "Installing Blender Agent Skills for supported agents..."
+          Push-Location $skillsRepo
           try {
             & .\install\install.ps1 -Agent all -Scope user
+            if ($LASTEXITCODE -ne 0) { throw "Blender Agent Skills installer failed." }
             $skillsDir = Join-Path $HOME ".agents\skills"
             $installedSkills = @(Get-ChildItem $skillsDir -Directory -ErrorAction SilentlyContinue)
-            if ($installedSkills.Count -eq 0) { throw "No agent skill directories were installed to $skillsDir." }
+            if ($installedSkills.Count -lt 28) { throw "Expected 28 Blender skills, found $($installedSkills.Count)." }
             Write-Host "Installed agent skills: $($installedSkills.Count)"
             python .\tools\validate_skills.py
             if ($LASTEXITCODE -ne 0) { throw "Blender Agent Skills validation failed." }
           } finally {
             Pop-Location
           }
-          Write-Host "Blender MCP addon/package and Blender Agent Skills installation steps completed."
+          Write-Host "Blender MCP package, add-on and Agent Skills installation verified."
 
       - name: Install Remotion and Three.js
         shell: pwsh
@@ -120,8 +129,8 @@ jobs:
             New-LocalUser -Name "rdpuser" -Password $securePassword -Description "Temporary Tailscale-only RDP account" | Out-Null
           }
           Add-LocalGroupMember -Group "Remote Desktop Users" -Member "rdpuser" -ErrorAction SilentlyContinue
-          Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 0
-          Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" -Name UserAuthentication -Value 1
+          Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name UserAuthentication -Value 1
           Set-Service -Name TermService -StartupType Automatic
           Start-Service -Name TermService
           Get-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue | Disable-NetFirewallRule
