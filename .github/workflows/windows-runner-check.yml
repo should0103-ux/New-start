@@ -64,10 +64,10 @@ jobs:
           chcp 65001 | Out-Null
           & $uvxExe mcp-for-blender install-addon
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP add-on installation failed." }
-          if (-not (Test-Path (Join-Path $addonDir "addon.py"))) {
-            $addon = Get-ChildItem $addonDir -Filter "addon.py" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $addon) { throw "MCP add-on files were not found in the Blender add-ons directory." }
+          if (-not (Test-Path (Join-Path $addonDir "blender_mcp.py"))) {
+            throw "Expected Blender MCP add-on module blender_mcp.py was not installed."
           }
+          Write-Host "Verified Blender MCP add-on module: $(Join-Path $addonDir 'blender_mcp.py')"
           & $uvxExe mcp-for-blender --help
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP server package verification failed." }
 
