@@ -155,8 +155,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not enable Blender MCP add-on." }
 
           $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
-          $startupExpr = "import bpy; bpy.ops.preferences.addon_enable(module='blender_mcp'); bpy.app.timers.register(lambda: (print('BLENDER_MCP_START_OPERATOR', bpy.ops.blendermcp.start_server()), None)[1], first_interval=15.0)"
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--python-expr", $startupExpr, "--log-file", $blenderLog) -PassThru
+          $startupScript = Join-Path $env:RUNNER_TEMP "start-blender-mcp.py"
+          @'
+import bpy
+import traceback
+def _start_blender_mcp():
+    try:
+        result = bpy.ops.blendermcp.start_server()
+        print("BLENDER_MCP_START_OPERATOR", result)
+    except Exception:
+        traceback.print_exc()
+    return None
+bpy.app.timers.register(_start_blender_mcp, first_interval=15.0)
+'@ | Set-Content -Path $startupScript -Encoding UTF8
+          $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--python", $startupScript, "--log-file", $blenderLog) -PassThru
           Write-Host "Started interactive Blender process PID $($blender.Id); waiting for its MCP Start Server operator."
           $deadline = (Get-Date).AddMinutes(3)
           $connected = $false
