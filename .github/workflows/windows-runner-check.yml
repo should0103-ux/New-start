@@ -157,17 +157,17 @@ jobs:
           $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
           $startupScript = Join-Path $env:RUNNER_TEMP "start-blender-mcp.py"
           @'
-import bpy
-import traceback
-def _start_blender_mcp():
-    try:
-        result = bpy.ops.blendermcp.start_server()
-        print("BLENDER_MCP_START_OPERATOR", result)
-    except Exception:
-        traceback.print_exc()
-    return None
-bpy.app.timers.register(_start_blender_mcp, first_interval=15.0)
-'@ | Set-Content -Path $startupScript -Encoding UTF8
+          import bpy
+          import traceback
+          def _start_blender_mcp():
+              try:
+                  result = bpy.ops.blendermcp.start_server()
+                  print("BLENDER_MCP_START_OPERATOR", result)
+              except Exception:
+                  traceback.print_exc()
+              return None
+          bpy.app.timers.register(_start_blender_mcp, first_interval=15.0)
+          '@ | Set-Content -Path $startupScript -Encoding UTF8
           $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--python", $startupScript, "--log-file", $blenderLog) -PassThru
           Write-Host "Started interactive Blender process PID $($blender.Id); waiting for its MCP Start Server operator."
           $deadline = (Get-Date).AddMinutes(3)
