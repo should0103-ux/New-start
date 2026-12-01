@@ -41,7 +41,10 @@ def light(n,l,e,c,s):
  bpy.ops.object.light_add(type="AREA",location=l); o=bpy.context.object; o.name=n; o.data.energy=e; o.data.color=c; o.data.shape="DISK"; o.data.size=s; o.rotation_euler=(Vector((0,0,2.1))-o.location).to_track_quat("-Z","Y").to_euler()
 light("Cyan key",(-4,-5,5),900,(.15,.75,1),4); light("Magenta rim",(4,1,4),1200,(1,.12,.58),3); light("Violet fill",(3,-3,2),500,(.4,.22,1),3)
 bpy.ops.object.camera_add(location=(3.2,-8,3.05)); cam=bpy.context.object; cam.name="Portrait camera"; cam.rotation_euler=(Vector((0,0,2.2))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.data.lens=70
-scene.camera=cam; scene.render.engine="BLENDER_EEVEE_NEXT"; scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100; scene.render.image_settings.file_format="PNG"; scene.view_settings.view_transform="AgX"
+scene.camera=cam
+try: scene.render.engine="BLENDER_EEVEE_NEXT"
+except TypeError: scene.render.engine="BLENDER_EEVEE"
+scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100; scene.render.image_settings.file_format="PNG"; scene.view_settings.view_transform="AgX"
 root=os.environ.get("GITHUB_WORKSPACE",os.getcwd()); scene.render.filepath=os.path.join(root,"anime_bust_preview.png"); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(root,"anime_character_bust.blend")); bpy.ops.render.render(write_still=True); print("ANIME_BUST_MODEL_SAVED")
 `;
 const client=new Client({name:"blender-mcp-character-builder",version:"1.0.0"});
