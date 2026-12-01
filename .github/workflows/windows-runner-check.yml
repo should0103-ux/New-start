@@ -1,8 +1,6 @@
 name: Windows Runner and 3D Tools Setup
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
