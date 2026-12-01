@@ -48,6 +48,20 @@ jobs:
               throw "uvx.exe was not found after the official installer."
             }
             & $uvxExe --version
+            # Chocolatey installs Blender before the first GUI launch, so Blender has not
+            # created its per-user config tree yet. Determine the installed version,
+            # create the supported legacy add-ons folder, and point the official
+            # installer at it explicitly.
+            $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $blenderExe) { throw "Blender executable not found before MCP add-on installation." }
+            $versionOutput = & $blenderExe --version | Select-Object -First 1
+            if ($versionOutput -notmatch "Blender (\d+\.\d+)") { throw "Could not parse installed Blender version from: $versionOutput" }
+            $blenderVersion = $Matches[1]
+            $addonsDir = Join-Path $env:APPDATA "Blender Foundation\Blender\$blenderVersion\scripts\addons"
+            New-Item -ItemType Directory -Force -Path $addonsDir | Out-Null
+            $env:BLENDERMCP_ADDONS_DIR = $addonsDir
+            Write-Host "Blender version: $blenderVersion"
+            Write-Host "Explicit Blender add-ons directory: $addonsDir"
             Write-Host "Installing official MCP for Blender add-on..."
             & $uvxExe mcp-for-blender install-addon
             if ($LASTEXITCODE -ne 0) { throw "mcp-for-blender install-addon returned exit code $LASTEXITCODE." }
