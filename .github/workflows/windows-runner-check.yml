@@ -165,6 +165,29 @@ jobs:
           if (-not $connected) { throw "Blender MCP socket did not start on localhost:9876." }
           Write-Host "BLENDER_MCP_SOCKET_LISTENING"
 
+      - name: Connect MCP client and build the 3D character
+        shell: pwsh
+        run: |
+          $clientDir = Join-Path $env:RUNNER_TEMP "mcp-client"
+          New-Item -ItemType Directory -Force -Path $clientDir | Out-Null
+          npm install --prefix $clientDir @modelcontextprotocol/sdk
+          if ($LASTEXITCODE -ne 0) { throw "MCP client SDK installation failed." }
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "mcp-build.mjs") (Join-Path $clientDir "mcp-build.mjs") -Force
+          $env:UVX_EXE = Join-Path $HOME ".local\bin\uvx.exe"
+          node (Join-Path $clientDir "mcp-build.mjs")
+          if ($LASTEXITCODE -ne 0) { throw "MCP handshake or model build failed." }
+
+      - name: Upload Blender model and preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anime-character-bust
+          path: |
+            ${{ github.workspace }}/anime_character_bust.blend
+            ${{ github.workspace }}/anime_bust_preview.png
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Keep temporary Windows desktop available
         shell: pwsh
         run: |
