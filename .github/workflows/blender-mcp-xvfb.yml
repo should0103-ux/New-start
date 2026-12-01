@@ -1,0 +1,155 @@
+name: Blender MCP verification on virtual display
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/blender-mcp-xvfb.yml"
+      - "mcp-build.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blender-mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Blender, Xvfb and FFmpeg
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb ffmpeg
+          blender --version
+          ffmpeg -version | head -n 1
+
+      - name: Install official Blender MCP add-on
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          BLENDER_VERSION="$(blender --version | sed -n '1s/Blender \([0-9]*\.[0-9]*\).*/\1/p')"
+          if [ -z "$BLENDER_VERSION" ]; then
+            echo "Could not detect Blender version"
+            exit 1
+          fi
+          ADDONS_DIR="$HOME/.config/blender/$BLENDER_VERSION/scripts/addons"
+          mkdir -p "$ADDONS_DIR"
+          export BLENDERMCP_ADDONS_DIR="$ADDONS_DIR"
+          export PYTHONUTF8=1
+          echo "Blender version: $BLENDER_VERSION"
+          echo "Add-ons directory: $ADDONS_DIR"
+          uvx mcp-for-blender install-addon
+          find "$HOME/.config/blender" -type f -name "blender_mcp.py" -print -quit | grep -q .
+          echo "MCP_ADDON_INSTALL_VERIFIED"
+
+      - name: Launch Blender GUI under Xvfb and start MCP socket
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export BLENDERMCP_BOOT_LOG="$RUNNER_TEMP/blender-mcp-bootstrap.txt"
+          cat > "$RUNNER_TEMP/start-blender-mcp.py" <<'PY'
+          import bpy
+          import addon_utils
+          import os
+          import traceback
+
+          log_path = os.environ["BLENDERMCP_BOOT_LOG"]
+
+          def log(message):
+              with open(log_path, "a", encoding="utf-8") as stream:
+                  stream.write(str(message) + "\\n")
+                  stream.flush()
+
+          def start_server():
+              try:
+                  log("BLENDER_BACKGROUND=" + str(bpy.app.background))
+                  addon_utils.modules(refresh=True)
+                  enabled = {item.module for item in bpy.context.preferences.addons}
+                  if "blender_mcp" not in enabled:
+                      log("ENABLING_BLENDER_MCP")
+                      addon_utils.enable("blender_mcp", default_set=True)
+                  scene = bpy.context.scene
+                  scene.blendermcp_auto_start_server = True
+                  result = bpy.ops.blendermcp.start_server()
+                  log("START_SERVER_OPERATOR=" + str(result))
+                  server = getattr(bpy.types, "blendermcp_server", None)
+                  log("SERVER_EXISTS=" + str(server is not None))
+                  if server is not None:
+                      log("SERVER_RUNNING=" + str(server.running))
+                      log("SERVER_SERVING=" + str(server.is_serving()))
+              except Exception:
+                  log("BLENDER_MCP_BOOTSTRAP_EXCEPTION")
+                  log(traceback.format_exc())
+              return None
+
+          log("BLENDER_MCP_BOOTSTRAP_BEGIN")
+          log("BLENDER_VERSION=" + bpy.app.version_string)
+          bpy.app.timers.register(start_server, first_interval=3.0)
+          PY
+
+          xvfb-run -a -s "-screen 0 1920x1080x24" blender --factory-startup --gpu-backend opengl --python "$RUNNER_TEMP/start-blender-mcp.py" --python-exit-code 17 > "$RUNNER_TEMP/blender.log" 2>&1 &
+          BLENDER_PID=$!
+          echo "Blender Xvfb PID: $BLENDER_PID"
+          echo "$BLENDER_PID" > "$RUNNER_TEMP/blender.pid"
+
+          connected=0
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$BLENDER_PID" 2>/dev/null; then
+              echo "Blender/Xvfb exited before MCP socket opened"
+              cat "$RUNNER_TEMP/blender-mcp-bootstrap.txt" 2>/dev/null || true
+              cat "$RUNNER_TEMP/blender.log" 2>/dev/null || true
+              exit 1
+            fi
+            if python3 -c 'import socket; s=socket.socket(); s.settimeout(1); s.connect(("127.0.0.1",9876)); s.close()' 2>/dev/null; then
+              connected=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$connected" -ne 1 ]; then
+            echo "Blender MCP socket did not open on 127.0.0.1:9876"
+            cat "$RUNNER_TEMP/blender-mcp-bootstrap.txt" 2>/dev/null || true
+            cat "$RUNNER_TEMP/blender.log" 2>/dev/null || true
+            exit 1
+          fi
+
+          cat "$RUNNER_TEMP/blender-mcp-bootstrap.txt"
+          echo "BLENDER_MCP_SOCKET_LISTENING"
+
+      - name: Connect MCP client, verify handshake and build 3D character
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLIENT_DIR="$RUNNER_TEMP/mcp-client"
+          mkdir -p "$CLIENT_DIR"
+          npm install --prefix "$CLIENT_DIR" @modelcontextprotocol/sdk
+          cp "$GITHUB_WORKSPACE/mcp-build.mjs" "$CLIENT_DIR/mcp-build.mjs"
+          export UVX_EXE="$HOME/.local/bin/uvx"
+          node "$CLIENT_DIR/mcp-build.mjs"
+
+      - name: Upload Blender model and preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-mcp-verified-model
+          path: |
+            anime_character_bust.blend
+            anime_bust_preview.png
+            ${{ runner.temp }}/blender-mcp-bootstrap.txt
+            ${{ runner.temp }}/blender.log
+          if-no-files-found: warn
+          retention-days: 7
