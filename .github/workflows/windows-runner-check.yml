@@ -48,21 +48,21 @@ jobs:
           & $uvExe --version
 
           Write-Host "Installing Blender MCP package and Blender addon..."
-          & $uvExex = Join-Path $HOME ".local\bin\uvx.exe"
-          if (-not (Test-Path $uvExex)) {
+          $uvxExe = Join-Path $HOME ".local\bin\uvx.exe"
+          if (-not (Test-Path $uvxExe)) {
             $uvxCommand = Get-Command uvx.exe -ErrorAction SilentlyContinue
-            if ($uvxCommand) { $uvExeX = $uvxCommand.Source } else { throw "uvx.exe not found after uv installation." }
+            if ($uvxCommand) { $uvxExe = $uvxCommand.Source } else { throw "uvx.exe not found after uv installation." }
           }
-          & $uvExeX mcp-for-blender install-addon
+          & $uvxExe mcp-for-blender install-addon
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP addon installation failed." }
-          & $uvExeX mcp-for-blender --help
+          & $uvxExe mcp-for-blender --help
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP server package verification failed." }
 
           Write-Host "Installing Blender Agent Skills for supported agent skill directories..."
           Push-Location "$env:RUNNER_TEMP\blender-skills"
           try {
             & .\install\install.ps1 -Agent all -Scope user
-            if ($LASTEXITCODE -ne 0) { throw "Blender Agent Skills installation failed." }
+            if (-not (Test-Path (Join-Path $HOME ".agents\skills\blender-core"))) { throw "Agent skills were not copied to the expected directory." }
             python .\tools\validate_skills.py
             if ($LASTEXITCODE -ne 0) { throw "Blender Agent Skills validation failed." }
           } finally {
