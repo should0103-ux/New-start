@@ -54,3 +54,42 @@ jobs:
           npm list --global three
           Write-Host "Python:"
           python --version
+
+      - name: Join private Tailscale network
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          hostname: github-windows-runner
+
+      - name: Configure private RDP access
+        shell: pwsh
+        env:
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:RDP_PASSWORD)) {
+            throw "Missing repository Actions secret RDP_PASSWORD."
+          }
+          $securePassword = ConvertTo-SecureString $env:RDP_PASSWORD -AsPlainText -Force
+          if (Get-LocalUser -Name "rdpuser" -ErrorAction SilentlyContinue) {
+            Set-LocalUser -Name "rdpuser" -Password $securePassword
+          } else {
+            New-LocalUser -Name "rdpuser" -Password $securePassword -Description "Temporary Tailscale-only RDP account" | Out-Null
+          }
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member "rdpuser" -ErrorAction SilentlyContinue
+          Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" -Name UserAuthentication -Value 1
+          Set-Service -Name TermService -StartupType Automatic
+          Start-Service -Name TermService
+          Get-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue | Disable-NetFirewallRule
+          New-NetFirewallRule -DisplayName "RDP only over Tailscale" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress "100.64.0.0/10" -Action Allow | Out-Null
+          Write-Host "RDP configured for the private Tailscale address range only. Password was not printed."
+
+      - name: Keep temporary Windows desktop available
+        shell: pwsh
+        run: |
+          Write-Host "Windows runner is ready. Find github-windows-runner in your Tailscale device list."
+          $end = (Get-Date).AddMinutes(345)
+          while ((Get-Date) -lt $end) {
+            Start-Sleep -Seconds 30
+          }
+          Write-Host "Temporary desktop session window has ended."
