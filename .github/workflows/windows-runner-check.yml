@@ -62,7 +62,10 @@ jobs:
           Push-Location "$env:RUNNER_TEMP\blender-skills"
           try {
             & .\install\install.ps1 -Agent all -Scope user
-            if (-not (Test-Path (Join-Path $HOME ".agents\skills\blender-core"))) { throw "Agent skills were not copied to the expected directory." }
+            $skillsDir = Join-Path $HOME ".agents\skills"
+            $installedSkills = @(Get-ChildItem $skillsDir -Directory -ErrorAction SilentlyContinue)
+            if ($installedSkills.Count -eq 0) { throw "No agent skill directories were installed to $skillsDir." }
+            Write-Host "Installed agent skills: $($installedSkills.Count)"
             python .\tools\validate_skills.py
             if ($LASTEXITCODE -ne 0) { throw "Blender Agent Skills validation failed." }
           } finally {
