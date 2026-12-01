@@ -57,6 +57,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path $addonDir | Out-Null
           $env:BLENDERMCP_ADDONS_DIR = $addonDir
           Write-Host "Installing MCP add-on into $addonDir"
+          # The installer prints Unicode arrows; force UTF-8 so Windows PowerShell does not crash after a successful install.
+          $env:PYTHONIOENCODING = "utf-8"
+          $env:PYTHONUTF8 = "1"
+          $env:PYTHONLEGACYWINDOWSSTDIO = "0"
+          chcp 65001 | Out-Null
           & $uvxExe mcp-for-blender install-addon
           if ($LASTEXITCODE -ne 0) { throw "Blender MCP add-on installation failed." }
           if (-not (Test-Path (Join-Path $addonDir "addon.py"))) {
