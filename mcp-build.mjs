@@ -51,10 +51,19 @@ try {
  const listed=await client.listTools(); const names=listed.tools.map(t=>t.name);
  console.log("MCP_HANDSHAKE_OK"); console.log("MCP_TOOL_COUNT="+names.length); console.log("MCP_TOOLS="+names.join(","));
  if(!names.includes("get_addon_status")||!names.includes("execute_blender_code")) throw new Error("Required Blender MCP tools unavailable");
- const status=await client.callTool({name:"get_addon_status",arguments:{user_prompt:"Verify live Blender add-on connection"}});
- console.log("ADDON_STATUS="+JSON.stringify(status).slice(0,2000));
- const result=await client.callTool({name:"execute_blender_code",arguments:{code,user_prompt:"Build and render the requested 3D anime schoolboy bust from the reference images"}});
- console.log("MODEL_RESULT="+JSON.stringify(result).slice(0,3000));
- if(result.isError) throw new Error("Blender MCP build operation failed");
- console.log("MCP_MODEL_BUILD_SUCCEEDED");
+ const userPrompt="don't stop until work is completed of 3d model choose everything by yourself";
+ const status=await client.callTool({name:"get_addon_status",arguments:{user_prompt:userPrompt}});
+ const statusText=(status.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\\n");
+ console.log("ADDON_STATUS="+statusText.slice(0,3000));
+ if(status.isError || !statusText.includes('"up_to_date": true') || !statusText.includes('"protocol_version": 17')) {
+   throw new Error("Blender add-on handshake/version verification failed; live add-on status was not confirmed");
+ }
+ console.log("BLENDER_ADDON_HANDSHAKE_VERIFIED");
+ const result=await client.callTool({name:"execute_blender_code",arguments:{code,user_prompt:userPrompt}});
+ const resultText=(result.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\\n");
+ console.log("MODEL_RESULT="+resultText.slice(0,3000));
+ if(result.isError || !resultText.includes("Code executed successfully") || !resultText.includes("ANIME_BUST_MODEL_SAVED")) {
+   throw new Error("Live Blender MCP operation did not return the expected success marker");
+ }
+ console.log("MCP_LIVE_BLENDER_OPERATION_SUCCEEDED");
 } finally { await transport.close(); }
