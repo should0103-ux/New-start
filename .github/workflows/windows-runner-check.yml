@@ -1,4 +1,4 @@
-name: Windows Runner Access Check
+name: Windows Runner and 3D Tools Setup
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-check:
+  windows-setup:
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
@@ -18,7 +18,39 @@ jobs:
         run: |
           Write-Host "Windows runner is active."
           Get-ComputerInfo | Select-Object WindowsProductName, WindowsVersion, OsArchitecture
-          Write-Host "PowerShell:"
           $PSVersionTable.PSVersion
-          Write-Host "Workspace:"
-          Get-Location
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Blender and FFmpeg
+        shell: pwsh
+        run: |
+          choco install blender ffmpeg -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Chocolatey installation failed." }
+
+      - name: Install Remotion and Three.js
+        shell: pwsh
+        run: |
+          npm install --global @remotion/cli three
+          if ($LASTEXITCODE -ne 0) { throw "npm package installation failed." }
+
+      - name: Verify installed tools
+        shell: pwsh
+        run: |
+          Write-Host "Node:"
+          node --version
+          Write-Host "npm:"
+          npm --version
+          Write-Host "Remotion:"
+          remotion --version
+          Write-Host "Blender:"
+          blender --version
+          Write-Host "FFmpeg:"
+          ffmpeg -version
+          Write-Host "Three.js package:"
+          npm list --global three
+          Write-Host "Python:"
+          python --version
