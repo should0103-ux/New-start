@@ -120,6 +120,7 @@ jobs:
           hostname: github-windows-runner
 
       - name: Configure private RDP access
+        continue-on-error: true
         shell: pwsh
         env:
           RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
@@ -141,6 +142,28 @@ jobs:
           Get-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue | Disable-NetFirewallRule
           New-NetFirewallRule -DisplayName "RDP only over Tailscale" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress "100.64.0.0/10" -Action Allow | Out-Null
           Write-Host "RDP configured for the private Tailscale address range only. Password was not printed."
+
+      - name: Enable Blender MCP add-on and launch Blender
+        shell: pwsh
+        run: |
+          $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $blenderExe) { throw "Blender executable not found." }
+          & $blenderExe --background --python-expr "import bpy; bpy.ops.preferences.addon_enable(module='blender_mcp'); bpy.ops.wm.save_userpref(); print('BLENDER_MCP_ADDON_ENABLED')"
+          if ($LASTEXITCODE -ne 0) { throw "Could not enable Blender MCP add-on." }
+          Start-Process -FilePath $blenderExe
+          $deadline = (Get-Date).AddMinutes(3)
+          $connected = $false
+          while ((Get-Date) -lt $deadline) {
+            try {
+              $tcp = [System.Net.Sockets.TcpClient]::new()
+              $task = $tcp.ConnectAsync("127.0.0.1",9876)
+              if ($task.Wait(1000) -and $tcp.Connected) { $connected = $true; $tcp.Close(); break }
+              $tcp.Close()
+            } catch {}
+            Start-Sleep -Seconds 3
+          }
+          if (-not $connected) { throw "Blender MCP socket did not start on localhost:9876." }
+          Write-Host "BLENDER_MCP_SOCKET_LISTENING"
 
       - name: Keep temporary Windows desktop available
         shell: pwsh
