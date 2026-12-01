@@ -130,7 +130,7 @@ jobs:
           log_path = os.environ.get("BLENDERMCP_BOOT_LOG", "blender-mcp-bootstrap.txt")
           def log(message):
               with open(log_path, "a", encoding="utf-8") as stream:
-                  stream.write(str(message) + "\\n")
+                  stream.write(str(message) + "\n")
                   stream.flush()
 
           def start_and_check():
@@ -186,7 +186,7 @@ jobs:
           if (-not (Test-Path $startupScript)) { throw "Blender MCP bootstrap script was not created." }
           Write-Host "Bootstrap script path: $startupScript"
           Get-Content $startupScript | Write-Host
-          $blenderArgs = "--python `"$startupScript`" --python-exit-code 17 --log-file `"$blenderLog`""
+          $blenderArgs = "--gpu-backend opengl --factory-startup --noaudio --python `"$startupScript`" --python-exit-code 17 --log-file `"$blenderLog`""
           $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal
           Write-Host "Started interactive Blender process PID $($blender.Id); enabling the official add-on and waiting for its socket."
           $deadline = (Get-Date).AddMinutes(3)
