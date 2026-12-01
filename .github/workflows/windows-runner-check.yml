@@ -149,31 +149,83 @@ jobs:
           $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if (-not $blenderExe) { throw "Blender executable not found." }
 
-          # Persist add-on enablement, then invoke its Start Server operator from the
-          # interactive Blender process after the UI has initialized.
-          & $blenderExe --background --python-expr "import bpy; bpy.ops.preferences.addon_enable(module='blender_mcp'); bpy.ops.wm.save_userpref(); print('BLENDER_MCP_ADDON_ENABLED')"
-          if ($LASTEXITCODE -ne 0) { throw "Could not enable Blender MCP add-on." }
-
+          # The package installer places the official add-on at blender_mcp.py.
+          # Enable it inside the same interactive Blender process that must host
+          # the socket; enabling it in a short-lived --background process is not
+          # sufficient to keep its listener alive.
           $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
+          $startupLog = Join-Path $env:RUNNER_TEMP "blender-mcp-bootstrap.txt"
           $startupScript = Join-Path $env:RUNNER_TEMP "start-blender-mcp.py"
           @'
           import bpy
+          import addon_utils
+          import os
+          import socket
           import traceback
-          def _start_blender_mcp():
+
+          log_path = os.environ.get("BLENDERMCP_BOOT_LOG", "blender-mcp-bootstrap.txt")
+          def log(message):
+              with open(log_path, "a", encoding="utf-8") as stream:
+                  stream.write(str(message) + "\\n")
+                  stream.flush()
+
+          def start_and_check():
               try:
-                  result = bpy.ops.blendermcp.start_server()
-                  print("BLENDER_MCP_START_OPERATOR", result)
+                  log("BLENDER_BACKGROUND=" + str(bpy.app.background))
+                  if bpy.app.background:
+                      log("ERROR: Blender started in background mode; the add-on requires the interactive UI.")
+                      return None
+
+                  enabled = {item.module for item in bpy.context.preferences.addons}
+                  log("ENABLED_MODULES=" + ",".join(sorted(enabled)))
+                  if "blender_mcp" not in enabled:
+                      result = addon_utils.enable("blender_mcp", default_set=True)
+                      log("ADDON_UTILS_ENABLE=" + str(result))
+                  else:
+                      log("ADDON_ALREADY_ENABLED")
+
+                  scene = bpy.context.scene
+                  if scene is None:
+                      log("SCENE_NOT_READY")
+                      return 1.0
+                  if not scene.blendermcp_auto_start_server:
+                      scene.blendermcp_auto_start_server = True
+                      log("AUTO_START_ENABLED")
+
+                  # The add-on's own registration schedules its supported
+                  # auto-start timer. Invoke its real UI operator as a fallback.
+                  try:
+                      result = bpy.ops.blendermcp.start_server()
+                      log("START_SERVER_OPERATOR=" + str(result))
+                  except Exception:
+                      log("START_SERVER_OPERATOR_EXCEPTION")
+                      log(traceback.format_exc())
+
+                  server = getattr(bpy.types, "blendermcp_server", None)
+                  if server is not None:
+                      log("ADDON_SERVER_RUNNING=" + str(server.running))
+                      log("ADDON_SERVER_SERVING=" + str(server.is_serving()))
+                  else:
+                      log("ADDON_SERVER_OBJECT_MISSING")
               except Exception:
-                  traceback.print_exc()
+                  log("BLENDER_BOOTSTRAP_EXCEPTION")
+                  log(traceback.format_exc())
               return None
-          bpy.app.timers.register(_start_blender_mcp, first_interval=15.0)
+
+          log("BLENDER_MCP_BOOTSTRAP_BEGIN")
+          log("BLENDER_VERSION=" + bpy.app.version_string)
+          addon_utils.modules(refresh=True)
+          bpy.app.timers.register(start_and_check, first_interval=3.0)
           '@ | Set-Content -Path $startupScript -Encoding UTF8
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--python", $startupScript, "--log-file", $blenderLog) -PassThru
-          Write-Host "Started interactive Blender process PID $($blender.Id); waiting for its MCP Start Server operator."
+
+          $env:BLENDERMCP_BOOT_LOG = $startupLog
+          $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--log-file", $blenderLog, "--python", $startupScript) -PassThru -WindowStyle Normal
+          Write-Host "Started interactive Blender process PID $($blender.Id); enabling the official add-on and waiting for its socket."
           $deadline = (Get-Date).AddMinutes(3)
           $connected = $false
           while ((Get-Date) -lt $deadline) {
             if ($blender.HasExited) {
+              if (Test-Path $startupLog) { Get-Content $startupLog -Tail 100 | Write-Host }
               if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 100 | Write-Host }
               throw "Interactive Blender exited before its MCP socket started."
             }
@@ -183,12 +235,14 @@ jobs:
               if ($task.Wait(1000) -and $tcp.Connected) { $connected = $true; $tcp.Close(); break }
               $tcp.Close()
             } catch {}
-            Start-Sleep -Seconds 3
+            Start-Sleep -Seconds 2
           }
           if (-not $connected) {
+            if (Test-Path $startupLog) { Get-Content $startupLog -Tail 120 | Write-Host }
             if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 120 | Write-Host }
-            throw "Blender MCP socket did not start on localhost:9876 after explicit Start Server operator invocation."
+            throw "Blender MCP socket did not start on localhost:9876 after enabling the add-on in the live UI process."
           }
+          if (Test-Path $startupLog) { Get-Content $startupLog -Tail 80 | Write-Host }
           Write-Host "BLENDER_MCP_SOCKET_LISTENING"
           Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
 
