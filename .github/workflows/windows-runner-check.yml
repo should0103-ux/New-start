@@ -62,7 +62,12 @@ jobs:
             $env:BLENDERMCP_ADDONS_DIR = $addonsDir
             Write-Host "Blender version: $blenderVersion"
             Write-Host "Explicit Blender add-ons directory: $addonsDir"
-            Write-Host "Installing official MCP for Blender add-on..."
+            # Force Python stdout/stderr to UTF-8: the installer prints a Unicode arrow,
+            # which otherwise crashes on the Windows runner default cp1252 console.
+            $env:PYTHONIOENCODING = "utf-8"
+            $env:PYTHONUTF8 = "1"
+            chcp 65001 | Out-Null
+            Write-Host "Installing official MCP for Blender add-on with UTF-8 console encoding..."
             & $uvxExe mcp-for-blender install-addon
             if ($LASTEXITCODE -ne 0) { throw "mcp-for-blender install-addon returned exit code $LASTEXITCODE." }
             Write-Host "Checking Blender add-on install locations..."
