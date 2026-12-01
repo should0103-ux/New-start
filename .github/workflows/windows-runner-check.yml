@@ -47,7 +47,9 @@ jobs:
           Write-Host "Remotion:"
           remotion --version
           Write-Host "Blender:"
-          blender --version
+          $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $blenderExe) { throw "Blender executable not found in the expected install directory." }
+          & $blenderExe --version
           Write-Host "FFmpeg:"
           ffmpeg -version
           Write-Host "Three.js package:"
