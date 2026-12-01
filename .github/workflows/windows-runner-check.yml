@@ -219,7 +219,11 @@ jobs:
           '@ | Set-Content -Path $startupScript -Encoding UTF8
 
           $env:BLENDERMCP_BOOT_LOG = $startupLog
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList @("--log-file", $blenderLog, "--python", $startupScript) -PassThru -WindowStyle Normal
+          if (-not (Test-Path $startupScript)) { throw "Blender MCP bootstrap script was not created." }
+          Write-Host "Bootstrap script path: $startupScript"
+          Get-Content $startupScript | Write-Host
+          $blenderArgs = "--python `"$startupScript`" --python-exit-code 17 --log-file `"$blenderLog`""
+          $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal
           Write-Host "Started interactive Blender process PID $($blender.Id); enabling the official add-on and waiting for its socket."
           $deadline = (Get-Date).AddMinutes(3)
           $connected = $false
