@@ -332,8 +332,9 @@ jobs:
 
           $bootstrapText = if (Test-Path $startupLog) { Get-Content $startupLog -Raw } else { "" }
           if ($bootstrapText -notmatch "BLENDER_MCP_ADDON_ENABLED=True") { throw "TCP port opened, but the official Blender MCP add-on was not confirmed enabled." }
+          if ($bootstrapText -notmatch "ADDON_PROTOCOL_VERSION=17") { throw "The loaded Blender add-on did not report protocol version 17." }
           if ($bootstrapText -notmatch "SERVER_SERVING=True") { throw "TCP port opened, but the Blender MCP server did not report serving." }
-          Write-Host "BLENDER_MCP_ADDON_ENABLED_AND_SERVER_SERVING"
+          Write-Host "BLENDER_MCP_ADDON_ENABLED_PROTOCOL_17_AND_SERVER_SERVING"
           Write-Host "BLENDER_MCP_SOCKET_LISTENING"
           Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
 
@@ -350,8 +351,13 @@ jobs:
           Copy-Item (Join-Path $env:GITHUB_WORKSPACE "mcp-build.mjs") (Join-Path $clientDir "mcp-build.mjs") -Force
           $clientLog = Join-Path $env:RUNNER_TEMP "mcp-client.log"
           node (Join-Path $clientDir "mcp-build.mjs") *>&1 | Tee-Object -FilePath $clientLog
-          if ($LASTEXITCODE -ne 0) { throw "MCP handshake, tool enumeration, add-on status check, or live Blender operation failed." }
-          Write-Host "MCP_CLIENT_AND_LIVE_BLENDER_OPERATION_VERIFIED"
+          if ($LASTEXITCODE -ne 0) { throw "MCP handshake, tool enumeration, or live Blender operation failed." }
+          $clientLogText = Get-Content $clientLog -Raw
+          if ($clientLogText -notmatch "MCP_HANDSHAKE_OK") { throw "The MCP client handshake marker is missing." }
+          if ($clientLogText -notmatch "MCP_TOOL_COUNT=[1-9][0-9]*") { throw "The MCP client did not enumerate Blender tools." }
+          if ($clientLogText -notmatch "MCP_TOOLS=.*execute_blender_code") { throw "The enumerated MCP tools do not include execute_blender_code." }
+          if ($clientLogText -notmatch "MCP_LIVE_BLENDER_OPERATION_SUCCEEDED") { throw "The live Blender operation marker is missing." }
+          Write-Host "MCP_CLIENT_HANDSHAKE_TOOL_ENUMERATION_AND_LIVE_BLENDER_OPERATION_VERIFIED"
           Add-Content -Path $env:GITHUB_ENV -Value "MCP_VERIFIED=true" -Encoding utf8
 
       - name: Upload Blender model, preview and diagnostics
