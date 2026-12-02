@@ -170,10 +170,8 @@ cam.location=(0,-9.5,2.35); target=Vector((0,-0.05,2.25))
 cam.rotation_euler=(target-Vector(cam.location)).to_track_quat("-Z","Y").to_euler()
 cam_data.type="ORTHO"; cam_data.ortho_scale=5.05
 scene=bpy.context.scene; scene.camera=cam
-scene.render.engine="CYCLES"
-scene.cycles.samples=24
-scene.cycles.use_denoising=False
-scene.cycles.device="CPU"
+scene.render.engine="BLENDER_EEVEE_NEXT"
+scene.eevee.taa_render_samples=64
 scene.render.resolution_x=1200; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"; scene.render.filepath=os.path.join(OUT,"anime_bust.png")
 scene.view_settings.view_transform="AgX"
