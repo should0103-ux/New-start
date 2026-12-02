@@ -189,30 +189,97 @@ jobs:
           $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if (-not $blenderExe) { throw "Blender executable not found." }
 
-          $addonFile = Join-Path $env:BLENDERMCP_ADDONS_DIR "blender_mcp.py"
+          $addonsDir = $env:BLENDERMCP_ADDONS_DIR
+          $addonFile = Join-Path $addonsDir "blender_mcp.py"
           if (-not (Test-Path $addonFile)) { throw "Official Blender MCP add-on file is missing: $addonFile" }
           $addonText = Get-Content $addonFile -Raw
           if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*17") { throw "Blender MCP add-on protocol version is not 17." }
 
-          # Use Blender's native --addons startup option so the add-on is loaded
-          # by the actual persistent UI process. The add-on's own registration
-          # timer starts its TCP bridge after the UI and scene are ready.
-          $helpText = (& $blenderExe --help 2>&1 | Out-String)
-          if ($helpText -notmatch "--addons") { throw "This Blender build does not expose the native --addons startup option." }
-
           $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
+          $startupLog = Join-Path $env:RUNNER_TEMP "blender-mcp-bootstrap.txt"
+          $startupScript = Join-Path $env:RUNNER_TEMP "start-blender-mcp.py"
+          $startupLogLiteral = ConvertTo-Json -InputObject $startupLog -Compress
+          $addonsDirLiteral = ConvertTo-Json -InputObject $addonsDir -Compress
+
+          @"
+          import bpy
+          import addon_utils
+          import os
+          import sys
+          import traceback
+
+          log_path = $startupLogLiteral
+          addon_dir = $addonsDirLiteral
+
+          def log(message):
+              with open(log_path, "a", encoding="utf-8") as stream:
+                  stream.write(str(message) + "\\n")
+                  stream.flush()
+
+          def start_server():
+              try:
+                  log("BLENDER_BACKGROUND=" + str(bpy.app.background))
+                  if bpy.app.background:
+                      log("ERROR: Blender is in background mode.")
+                      return None
+
+                  if addon_dir not in sys.path:
+                      sys.path.insert(0, addon_dir)
+                  addon_utils.modules(refresh=True)
+                  available = [module.__name__ for module in addon_utils.modules()]
+                  log("BLENDER_MCP_MODULE_DISCOVERED=" + str("blender_mcp" in available))
+                  log("BLENDER_MCP_MODULES=" + ",".join(name for name in available if "mcp" in name.lower()))
+
+                  enabled = {item.module for item in bpy.context.preferences.addons}
+                  if "blender_mcp" not in enabled:
+                      addon_utils.enable("blender_mcp", default_set=True)
+                  enabled = {item.module for item in bpy.context.preferences.addons}
+                  log("BLENDER_MCP_ADDON_ENABLED=" + str("blender_mcp" in enabled))
+
+                  import blender_mcp
+                  log("ADDON_PROTOCOL_VERSION=" + str(getattr(blender_mcp, "ADDON_PROTOCOL_VERSION", "unknown")))
+
+                  scene = bpy.context.scene
+                  if not scene.blendermcp_auto_start_server:
+                      scene.blendermcp_auto_start_server = True
+                      log("AUTO_START_ENABLED")
+
+                  result = bpy.ops.blendermcp.start_server()
+                  log("START_SERVER_OPERATOR=" + str(result))
+                  server = getattr(bpy.types, "blendermcp_server", None)
+                  log("SERVER_EXISTS=" + str(server is not None))
+                  if server is not None:
+                      log("SERVER_RUNNING=" + str(server.running))
+                      serving = server.is_serving()
+                      log("SERVER_SERVING=" + str(serving))
+                      if serving:
+                          log("BLENDER_MCP_LIVE_SOCKET_READY")
+                          return None
+                  return 1.0
+              except Exception:
+                  log("BLENDER_MCP_BOOTSTRAP_EXCEPTION")
+                  log(traceback.format_exc())
+                  return 1.0
+
+          log("BLENDER_MCP_BOOTSTRAP_BEGIN")
+          log("BLENDER_VERSION=" + bpy.app.version_string)
+          bpy.app.timers.register(start_server, first_interval=3.0)
+          "@ | Set-Content -Path $startupScript -Encoding utf8
+
+          if (-not (Test-Path $startupScript)) { throw "Blender MCP bootstrap script was not created." }
           $env:BLENDERMCP_NO_UPDATE_CHECK = "1"
-          $blenderArgs = @("--gpu-backend", "opengl", "--factory-startup", "--noaudio", "--addons", "blender_mcp", "--log-file", $blenderLog)
+          $blenderArgs = @("--gpu-backend", "opengl", "--factory-startup", "-noaudio", "--log-file", $blenderLog, "--addons", "blender_mcp", "--python-exit-code", "17", "--python", $startupScript)
           $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal -WorkingDirectory $env:GITHUB_WORKSPACE
-          Write-Host "Started interactive Blender PID $($blender.Id) with native --addons blender_mcp."
+          Write-Host "Started interactive Blender PID $($blender.Id) with the official add-on and startup diagnostics."
 
           $deadline = (Get-Date).AddMinutes(4)
           $connected = $false
           while ((Get-Date) -lt $deadline) {
             if ($blender.HasExited) {
               Write-Host "Blender exited with code $($blender.ExitCode)."
-              if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 160 | Write-Host }
-              throw "Blender exited before the MCP listener became available."
+              if (Test-Path $startupLog) { Get-Content $startupLog -Tail 160 | Write-Host }
+              if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 200 | Write-Host }
+              throw "Interactive Blender exited before its MCP socket became available."
             }
             $tcp = $null
             try {
@@ -225,16 +292,23 @@ jobs:
             }
             Start-Sleep -Seconds 2
           }
+
+          if (Test-Path $startupLog) { Get-Content $startupLog -Tail 120 | Write-Host }
           if (-not $connected) {
-            Write-Host "Blender log tail:"
+            Write-Host "Blender startup log:"
+            if (-not (Test-Path $startupLog)) { Write-Host "BOOTSTRAP_LOG_MISSING" }
+            if (Test-Path $startupLog) { Get-Content $startupLog -Tail 240 | Write-Host }
+            Write-Host "Blender application log:"
             if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 240 | Write-Host }
-            Get-Process blender -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, StartTime | Format-Table | Out-String | Write-Host
             throw "Blender MCP TCP socket did not listen on 127.0.0.1:9876."
           }
+
+          $bootstrapText = if (Test-Path $startupLog) { Get-Content $startupLog -Raw } else { "" }
+          if ($bootstrapText -notmatch "BLENDER_MCP_ADDON_ENABLED=True") { throw "TCP port opened, but the official Blender MCP add-on was not confirmed enabled." }
+          if ($bootstrapText -notmatch "SERVER_SERVING=True") { throw "TCP port opened, but the Blender MCP server did not report serving." }
+          Write-Host "BLENDER_MCP_ADDON_ENABLED_AND_SERVER_SERVING"
           Write-Host "BLENDER_MCP_SOCKET_LISTENING"
-          Write-Host "BLENDER_MCP_ADDON_LOADED_VIA_NATIVE_STARTUP"
           Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
-          if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 100 | Write-Host }
 
       - name: Connect MCP client and build the 3D character
         shell: pwsh
@@ -251,6 +325,7 @@ jobs:
           node (Join-Path $clientDir "mcp-build.mjs") *>&1 | Tee-Object -FilePath $clientLog
           if ($LASTEXITCODE -ne 0) { throw "MCP handshake, tool enumeration, add-on status check, or live Blender operation failed." }
           Write-Host "MCP_CLIENT_AND_LIVE_BLENDER_OPERATION_VERIFIED"
+          Add-Content -Path $env:GITHUB_ENV -Value "MCP_VERIFIED=true" -Encoding utf8
 
       - name: Upload Blender model, preview and diagnostics
         if: always()
@@ -269,8 +344,11 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Write-Host "Windows runner is ready. Find github-windows-runner in your Tailscale device list."
-          $end = (Get-Date).AddMinutes(345)
+          $keepMinutes = 5
+          if ($env:MCP_VERIFIED -eq "true") { $keepMinutes = 345 }
+          Write-Host "Keeping the Windows desktop available for $keepMinutes minutes."
+          Write-Host "Find github-windows-runner in your Tailscale device list."
+          $end = (Get-Date).AddMinutes($keepMinutes)
           while ((Get-Date) -lt $end) {
             Start-Sleep -Seconds 30
           }
