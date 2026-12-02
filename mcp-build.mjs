@@ -132,7 +132,7 @@ const transport=new StdioClientTransport({command:process.env.UVX_EXE,args:["--f
 try {
  await client.connect(transport);
  const listed=await client.listTools(); const names=listed.tools.map(t=>t.name);
- console.log("MCP_HANDSHAKE_OK"); console.log("MCP_TOOL_COUNT="+names.length);
+ console.log("MCP_HANDSHAKE_OK"); console.log("MCP_TOOL_COUNT="+names.length); console.log("MCP_TOOLS="+names.join(","));
  if(!names.includes("get_addon_status")||!names.includes("execute_blender_code")) throw new Error("Required Blender MCP tools unavailable");
  const status=await client.callTool({name:"get_addon_status",arguments:{user_prompt:"Build a detailed Blender anime bust from the user's two image references: graphite pencil anime schoolboy portrait and iridescent 3D bust render."}});
  const statusText=(status.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n");
