@@ -59,7 +59,7 @@ head.data.update()
 # Ears
 for x in (-.71,.71): uv("Ear",(x,-.005,2.56),(.13,.12,.22),skin)
 # Hair cap sits above forehead, rounded silhouette
-uv("Hair crown",(0,.075,3.38),(.83,.69,.62),hair)
+uv("Hair crown",(0,.075,3.38),(.82,.69,.56),hair)
 # Side/back layered hair locks framing cheek and neck
 for side in (-1,1):
  for i in range(5):
@@ -76,18 +76,18 @@ for i,(x,z,tx,tz) in enumerate(fringes):
  tapered_lock("Individual swept fringe %02d"%i,[(x,-.42,z),(midx,-.66,(z+tz)/2),(tx,-.60,tz)],[.125,.085,.006],hair)
  curve("Fine hair glint %02d"%i,[(x,-.565,z-.04),(midx,-.735,(z+tz)/2),(tx,-.625,tz+.12)],.006,hair2)
 # Two characteristic cowlicks
-tapered_lock("Top cowlick",[(.03,.0,3.82),(.12,-.02,4.12),(.29,-.02,4.31)],[.11,.07,.002],hair)
-tapered_lock("Small side cowlick",[(-.52,.03,3.78),(-.68,-.02,3.98),(-.79,-.02,4.04)],[.085,.05,.002],hair)
+tapered_lock("Top cowlick",[(.03,.0,3.80),(.12,-.02,4.00),(.29,-.02,4.12)],[.11,.07,.002],hair)
+
 # Half-lidded narrow eyes: flattened eyeballs, iris partially obscured by upper lid
 for side in (-1,1):
  x=side*.285
- uv("Eye socket",(x,-.545,2.73),(.255,.065,.145),skin)
- uv("Visible eye",(x,-.600,2.735),(.205,.042,.070),white)
- uv("Iris",(x+.018,-.637,2.72),(.067,.022,.064),iris)
- uv("Pupil",(x+.018,-.654,2.72),(.031,.012,.041),pupil)
+ uv("Eye socket",(x,-.545,2.73),(.255,.065,.125),skin)
+ uv("Visible eye",(x,-.600,2.735),(.205,.042,.055),white)
+ uv("Iris",(x+.018,-.637,2.72),(.063,.022,.052),iris)
+ uv("Pupil",(x+.018,-.654,2.72),(.029,.012,.034),pupil)
  uv("Eye catchlight",(x-.006,-.666,2.747),(.012,.008,.012),white,24,16)
  # upper eyelid falls low over iris, lower lid very subtle
- curve("Heavy relaxed upper eyelid",[(x-.245,-.624,2.735),(x-.12,-.665,2.775),(x+.02,-.667,2.785),(x+.18,-.63,2.765),(x+.24,-.60,2.735)],.025,brow)
+ curve("Heavy relaxed upper eyelid",[(x-.245,-.624,2.715),(x-.12,-.665,2.745),(x+.02,-.667,2.755),(x+.18,-.63,2.735),(x+.24,-.60,2.715)],.025,brow)
  curve("Lower eyelid",[(x-.20,-.614,2.69),(x,-.643,2.665),(x+.19,-.614,2.69)],.009,skin)
  curve("Thin eyebrow",[(x-.20,-.59,2.94),(x,-.625,2.985),(x+.19,-.59,2.95)],.018,hair)
 # Minimal nose bridge and nostril shadow, subtle closed mouth
@@ -112,7 +112,7 @@ def area(name,loc,power,color,size):
 area("Large cool key",(-3.8,-4.8,5.0),850,(.70,.82,1.0),4)
 area("Soft warm fill",(3.5,-3.0,2.8),500,(1.0,.62,.52),3)
 area("Blue hair rim",(2.8,1.0,4.4),1100,(.25,.48,1.0),3)
-bpy.ops.object.camera_add(location=(2.7,-8.8,3.05)); cam=bpy.context.object; cam.name="Anime bust portrait camera"
+bpy.ops.object.camera_add(location=(1.1,-9.4,2.80)); cam=bpy.context.object; cam.name="Anime bust portrait camera"
 cam.rotation_euler=(Vector((0,0,2.15))-cam.location).to_track_quat("-Z","Y").to_euler(); cam.data.lens=72; scene.camera=cam
 try: scene.render.engine="BLENDER_EEVEE_NEXT"
 except: scene.render.engine="BLENDER_EEVEE"
