@@ -172,7 +172,7 @@ cam_data.type="ORTHO"; cam_data.ortho_scale=5.05
 scene=bpy.context.scene; scene.camera=cam
 scene.render.engine="CYCLES"
 scene.cycles.samples=24
-scene.cycles.use_denoising=True
+scene.cycles.use_denoising=False
 scene.cycles.device="CPU"
 scene.render.resolution_x=1200; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"; scene.render.filepath=os.path.join(OUT,"anime_bust.png")
