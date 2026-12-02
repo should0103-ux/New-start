@@ -1,0 +1,14 @@
+{
+  "name": "New-start 3D workspace",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "postCreateCommand": "npm install",
+  "forwardPorts": [
+    5173
+  ],
+  "portsAttributes": {
+    "5173": {
+      "label": "3D development server",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
