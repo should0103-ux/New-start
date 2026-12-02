@@ -307,13 +307,34 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $probeResult)) { throw "Blender command-line Python preflight failed; the interactive startup script cannot be trusted." }
           Write-Host (Get-Content $probeResult -Raw)
 
-          $argumentString = "--gpu-backend opengl --factory-startup --no-splash -noaudio --log-file `"$blenderLog`" --addons blender_mcp --python-exit-code 17 --python `"$startupScript`""
-          Write-Host "BLENDER_ARGUMENT_STRING=$argumentString"
+          # Use .NET ProcessStartInfo.ArgumentList so Windows quoting is exact.
+          # In particular, Start-Process -ArgumentList can flatten an array and
+          # silently mis-handle --python paths/expressions on hosted Windows.
+          $pythonMarker = Join-Path $env:RUNNER_TEMP "blender-python-expr-marker.txt"
+          $pythonExpr = "from pathlib import Path; Path(r'$pythonMarker').write_text('BLENDER_PYTHON_EXPR_EXECUTED', encoding='utf-8')"
+          $psi = [System.Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = $blenderExe
+          $psi.WorkingDirectory = $env:GITHUB_WORKSPACE
+          $psi.UseShellExecute = $false
+          $blenderArgs = @(
+            "--factory-startup",
+            "--no-splash",
+            "-noaudio",
+            "--log-file", $blenderLog,
+            "--python-exit-code", "17",
+            "--python-expr", $pythonExpr,
+            "--python", $startupScript
+          )
+          foreach ($arg in $blenderArgs) { [void]$psi.ArgumentList.Add([string]$arg) }
+          Write-Host "BLENDER_EXE=$blenderExe"
+          Write-Host "BLENDER_ARGUMENT_COUNT=$($psi.ArgumentList.Count)"
           Write-Host "BLENDER_BOOTSTRAP_SCRIPT_BYTES=$((Get-Item $startupScript).Length)"
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList $argumentString -PassThru -WindowStyle Normal -WorkingDirectory $env:GITHUB_WORKSPACE
+          $blender = [System.Diagnostics.Process]::Start($psi)
+          if (-not $blender) { throw "Windows could not start the Blender GUI process." }
+          Write-Host "BLENDER_PROCESS_ID=$($blender.Id)"
           $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $($blender.Id)" -ErrorAction SilentlyContinue
           if ($processInfo) { Write-Host "BLENDER_PROCESS_COMMAND_LINE=$($processInfo.CommandLine)" }
-          Write-Host "Started interactive Blender PID $($blender.Id) with the official add-on and startup diagnostics."
+          Write-Host "Started interactive Blender with explicit argument-safe process launch."
 
           $deadline = (Get-Date).AddMinutes(4)
           $connected = $false
