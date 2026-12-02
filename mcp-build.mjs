@@ -10,16 +10,16 @@ def mat(n,c,metal=0.0,rough=.38):
  m=bpy.data.materials.new(n); m.diffuse_color=(*c,1); m.use_nodes=True
  p=m.node_tree.nodes.get("Principled BSDF"); p.inputs["Base Color"].default_value=(*c,1); p.inputs["Metallic"].default_value=metal; p.inputs["Roughness"].default_value=rough
  return m
-skin=mat("Soft porcelain skin",(.72,.55,.49),0,.42)
-hair=mat("Deep graphite blue hair",(.018,.027,.065),.18,.27)
-hair2=mat("Hair strand highlights",(.075,.12,.22),.28,.3)
-white=mat("Warm ivory sclera",(.88,.84,.79),0,.3)
-iris=mat("Muted slate iris",(.24,.31,.39),.05,.25)
-pupil=mat("Deep pupils",(.012,.018,.028),0,.2)
-brow=mat("Brows and lash line",(.035,.035,.05),0,.4)
-blazer=mat("Midnight navy blazer",(.035,.055,.105),.05,.48)
-shirt=mat("White shirt",(.82,.83,.8),0,.5)
-tie=mat("Dark charcoal tie",(.10,.13,.19),.08,.35)
+skin=mat("Neutral graphite clay skin",(.48,.48,.48),0,.62)
+hair=mat("Graphite clay hair",(.22,.22,.22),0,.58)
+hair2=mat("Hair strand highlights",(.34,.34,.34),0,.55)
+white=mat("Eye clay",(.70,.70,.70),0,.55)
+iris=mat("Iris graphite",(.25,.25,.25),0,.5)
+pupil=mat("Pupil graphite",(.07,.07,.07),0,.5)
+brow=mat("Brows and lash line",(.12,.12,.12),0,.6)
+blazer=mat("Graphite blazer",(.29,.29,.29),0,.68)
+shirt=mat("Light graphite shirt",(.66,.66,.66),0,.7)
+tie=mat("Charcoal tie",(.24,.24,.24),0,.65)
 def uv(name,loc,scale,material,seg=64,rings=40):
  bpy.ops.mesh.primitive_uv_sphere_add(segments=seg,ring_count=rings,location=loc); o=bpy.context.object; o.name=name; o.scale=scale; o.data.materials.append(material); bpy.ops.object.shade_smooth(); return o
 def curve(name,pts,bevel,material):
@@ -66,14 +66,14 @@ for side in (-1,1):
   x=side*(.59+i*.035)
   z0=3.42-i*.11
   endz=2.02+i*.12
-  tapered_lock("Layered side hair",[(x,.0,z0),(x+side*.09,-.035,(z0+endz)/2),(x+side*.13,-.02,endz)],[.17,.14,.008],hair)
+  tapered_lock("Layered side hair",[(x,.0,z0),(x+side*.09,-.035,(z0+endz)/2),(x+side*.13,-.02,endz)],[.14,.105,.008],hair)
 # Seven separate curved fringe locks, irregular lengths and asymmetric tips
 fringes=[
  (-.62,3.62,-.40,2.55),(-.43,3.78,-.28,2.40),(-.22,3.88,-.08,2.60),
  (.00,3.91,.04,2.47),(.23,3.83,.19,2.62),(.46,3.69,.39,2.52),(.65,3.55,.58,2.72)]
 for i,(x,z,tx,tz) in enumerate(fringes):
  midx=(x+tx)/2-.04
- tapered_lock("Individual swept fringe %02d"%i,[(x,-.42,z),(midx,-.66,(z+tz)/2),(tx,-.60,tz)],[.16,.115,.006],hair)
+ tapered_lock("Individual swept fringe %02d"%i,[(x,-.42,z),(midx,-.66,(z+tz)/2),(tx,-.60,tz)],[.125,.085,.006],hair)
  curve("Fine hair glint %02d"%i,[(x,-.565,z-.04),(midx,-.735,(z+tz)/2),(tx,-.625,tz+.12)],.006,hair2)
 # Two characteristic cowlicks
 tapered_lock("Top cowlick",[(.03,.0,3.82),(.12,-.02,4.12),(.29,-.02,4.31)],[.11,.07,.002],hair)
@@ -82,14 +82,14 @@ tapered_lock("Small side cowlick",[(-.52,.03,3.78),(-.68,-.02,3.98),(-.79,-.02,4
 for side in (-1,1):
  x=side*.285
  uv("Eye socket",(x,-.545,2.73),(.255,.065,.145),skin)
- uv("Visible eye",(x,-.600,2.735),(.205,.042,.086),white)
+ uv("Visible eye",(x,-.600,2.735),(.205,.042,.070),white)
  uv("Iris",(x+.018,-.637,2.72),(.067,.022,.064),iris)
  uv("Pupil",(x+.018,-.654,2.72),(.031,.012,.041),pupil)
  uv("Eye catchlight",(x-.006,-.666,2.747),(.012,.008,.012),white,24,16)
  # upper eyelid falls low over iris, lower lid very subtle
- curve("Heavy relaxed upper eyelid",[(x-.245,-.624,2.765),(x-.12,-.665,2.815),(x+.02,-.667,2.825),(x+.18,-.63,2.79),(x+.24,-.60,2.755)],.025,brow)
+ curve("Heavy relaxed upper eyelid",[(x-.245,-.624,2.735),(x-.12,-.665,2.775),(x+.02,-.667,2.785),(x+.18,-.63,2.765),(x+.24,-.60,2.735)],.025,brow)
  curve("Lower eyelid",[(x-.20,-.614,2.69),(x,-.643,2.665),(x+.19,-.614,2.69)],.009,skin)
- curve("Thin eyebrow",[(x-.20,-.59,2.99),(x,-.625,3.035),(x+.19,-.59,3.00)],.018,hair)
+ curve("Thin eyebrow",[(x-.20,-.59,2.94),(x,-.625,2.985),(x+.19,-.59,2.95)],.018,hair)
 # Minimal nose bridge and nostril shadow, subtle closed mouth
 curve("Nose bridge",[(0,-.615,2.70),(.012,-.655,2.52),(.045,-.615,2.44)],.012,skin)
 curve("Nose tip",[(.005,-.63,2.45),(.055,-.64,2.43),(.09,-.61,2.45)],.009,skin)
