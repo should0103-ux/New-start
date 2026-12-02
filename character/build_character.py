@@ -74,83 +74,90 @@ def mesh_obj(name, verts, faces, material, bevel=0):
         ob.modifiers.new("Weighted normals","WEIGHTED_NORMAL")
     return ob
 
-# Neck and head
-uv("Neck",(0,0.02,1.55),(0.43,0.40,0.78),CLAY)
-head=uv("Face - tapered anime silhouette",(0,-0.04,2.75),(0.88,0.72,1.22),CLAY)
-# Narrow lower jaw and chin gives a more angular face
-uv("Jaw volume",(0,-0.19,2.22),(0.72,0.61,0.62),CLAY)
-uv("Chin",(0,-0.28,1.99),(0.42,0.43,0.25),CLAY)
-# Cheek planes
+# REBUILD: sculpted anime head, facial planes, fitted hair locks and tailored bust
+# Coordinates: face looks toward -Y. Head surface is a tapered ring mesh, not an oval stack.
+N=64
+head_rings=[(1.78,.02,.08,.10),(1.88,.30,.36,.05),(2.05,.48,.50,0),(2.30,.63,.58,-.02),(2.62,.72,.62,-.02),(2.95,.74,.62,0),(3.25,.70,.59,.03),(3.52,.59,.52,.07),(3.72,.37,.35,.10),(3.80,.05,.08,.10)]
+verts=[]
+for z,rx,ry,cy in head_rings:
+    for i in range(N):
+        a=2*math.pi*i/N; verts.append((rx*math.cos(a),cy+ry*math.sin(a),z))
+faces=[]
+for j in range(len(head_rings)-1):
+    for i in range(N):
+        a=j*N+i; b=j*N+(i+1)%N; faces.append((a,b,b+N,a+N))
+head=mesh_obj("Sculpted tapered face and jaw",verts,faces,CLAY)
+sub=head.modifiers.new("Sculpt surface","SUBSURF"); sub.levels=2; sub.render_levels=2
 for s in (-1,1):
-    uv("Cheek plane",(s*0.57,-0.48,2.48),(0.28,0.22,0.36),CLAY)
-    uv("Ear",(s*0.88,-0.02,2.70),(0.19,0.20,0.34),CLAY)
-    curve_tube("Ear inner fold",[(s*0.91,-0.205,2.84),(s*0.98,-0.22,2.73),(s*0.91,-0.21,2.61)],0.025,DARK)
-
-# Nose bridge and tip
-uv("Nose bridge",(0,-0.70,2.66),(0.105,0.16,0.34),CLAY)
-uv("Nose tip",(0,-0.78,2.48),(0.15,0.13,0.105),CLAY)
+    uv("Ear",(s*.72,-.015,2.68),(.16,.19,.29),CLAY)
+    curve_tube("Ear inner helix",[(s*.78,-.19,2.82),(s*.84,-.20,2.70),(s*.77,-.19,2.58)],.018,DARK)
+uv("Nose bridge",(0,-.565,2.72),(.095,.14,.30),CLAY)
+uv("Nose tip",(0,-.68,2.51),(.13,.12,.09),CLAY)
+for s in (-1,1): uv("Nostril",(s*.085,-.755,2.475),(.035,.014,.018),DARK,24,16)
 for s in (-1,1):
-    uv("Nostril",(s*0.09,-0.855,2.445),(0.045,0.018,0.025),DARK,24,16)
-
-# Half-lidded eyes with iris and upper lid
-for s in (-1,1):
-    x=s*0.36
-    uv("Eye socket",(x,-0.635,2.91),(0.30,0.12,0.19),DARK)
-    uv("Eye",(x,-0.724,2.91),(0.255,0.065,0.125),EYE)
-    uv("Iris",(x+s*0.018,-0.785,2.895),(0.086,0.035,0.105),IRIS)
-    uv("Pupil",(x+s*0.018,-0.815,2.895),(0.038,0.018,0.067),DARK,24,16)
-    curve_tube("Heavy upper eyelid",[(x-0.26,-0.80,2.96),(x,-0.82,3.015),(x+0.26,-0.80,2.96)],0.035,HAIR)
-    curve_tube("Lower eyelid",[(x-0.22,-0.79,2.85),(x,-0.80,2.82),(x+0.22,-0.79,2.85)],0.012,CLAY)
-    curve_tube("Angular eyebrow",[(x-0.25,-0.73,3.19),(x,-0.78,3.24),(x+0.22,-0.73,3.18)],0.055,HAIR)
-
-# Mouth: restrained neutral expression
-curve_tube("Mouth line",[(-0.18,-0.69,2.22),(0,-0.73,2.205),(0.18,-0.69,2.22)],0.014,DARK)
-curve_tube("Lower lip highlight",[(-0.10,-0.70,2.16),(0,-0.72,2.15),(0.10,-0.70,2.16)],0.012,CLAY)
-
-# Hair cap
-uv("Hair cap",(0,0.04,3.62),(0.94,0.77,0.62),HAIR)
-# Back hair volume
-uv("Rear hair",(0,0.25,3.02),(0.94,0.62,0.88),HAIR)
-# Side locks framing face
-for s in (-1,1):
-    curve_tube("Long side lock",[(s*0.78,-0.48,3.54),(s*0.86,-0.59,3.10),(s*0.76,-0.62,2.72),(s*0.68,-0.52,2.47)],0.12,HAIR)
-    curve_tube("Side swept strand",[(s*0.70,-0.55,3.48),(s*0.82,-0.60,3.22),(s*0.74,-0.63,3.02)],0.075,CLAY)
-# Layered fringe as tapered curves with varied lengths
-fringes=[
- [(-0.76,-0.58,3.77),(-0.56,-0.77,3.54),(-0.36,-0.81,3.24),(-0.28,-0.80,3.05)],
- [(-0.48,-0.68,3.98),(-0.30,-0.82,3.68),(-0.16,-0.84,3.37),(-0.08,-0.83,3.18)],
- [(-0.12,-0.70,4.05),(0.02,-0.84,3.76),(0.12,-0.86,3.45),(0.20,-0.82,3.23)],
- [(0.20,-0.68,4.02),(0.38,-0.82,3.72),(0.48,-0.82,3.42),(0.44,-0.79,3.20)],
- [(0.52,-0.58,3.88),(0.68,-0.74,3.62),(0.70,-0.77,3.37),(0.62,-0.72,3.18)],
- [(-0.86,-0.36,3.83),(-0.70,-0.63,3.65),(-0.58,-0.72,3.43)],
- [(0.82,-0.34,3.82),(0.72,-0.62,3.62),(0.58,-0.73,3.40)]
-]
-for i,pts in enumerate(fringes):
-    curve_tube("Fringe layered lock %02d"%i,pts,0.105 if i<5 else 0.075,HAIR)
-# Crown swept strands
-for i in range(5):
-    x=-0.65+i*0.32
-    curve_tube("Crown strand",[(x,0.0,4.06),(x+0.12,-0.18,4.16),(x+0.25,-0.38,4.03)],0.045,CLAY)
-
-# Bust torso, blazer shoulders and lapels
-bevel_cube("Torso jacket",(0,0.08,0.65),(2.05,0.86,1.55),HAIR,0.22)
-for s in (-1,1):
-    uv("Shoulder",(s*0.91,0.02,1.12),(0.62,0.49,0.48),HAIR)
-# Shirt front
-mesh_obj("Shirt front",[(-0.47,-0.405,1.38),(0.47,-0.405,1.38),(0.34,-0.45,0.20),(-0.34,-0.45,0.20)],[(0,1,2,3)],SHIRT)
-# Collar triangles
-mesh_obj("Left collar",[(-0.43,-0.47,1.46),(-0.08,-0.50,1.39),(-0.25,-0.55,0.99)],[(0,1,2)],SHIRT,0.025)
-mesh_obj("Right collar",[(0.43,-0.47,1.46),(0.08,-0.50,1.39),(0.25,-0.55,0.99)],[(0,1,2)],SHIRT,0.025)
-# Tie knot and tapered tie blade
-uv("Tie knot",(0,-0.56,1.30),(0.13,0.10,0.16),TIE)
-mesh_obj("Tie blade",[(-0.11,-0.54,1.20),(0.11,-0.54,1.20),(0.18,-0.55,0.25),(-0.18,-0.55,0.25)],[(0,1,2,3)],TIE,0.025)
-# Jacket lapels
-mesh_obj("Left blazer lapel",[(-0.88,-0.46,1.48),(-0.43,-0.48,1.49),(-0.08,-0.57,0.84),(-0.44,-0.55,1.02)],[(0,1,2,3)],HAIR,0.035)
-mesh_obj("Right blazer lapel",[(0.88,-0.46,1.48),(0.43,-0.48,1.49),(0.08,-0.57,0.84),(0.44,-0.55,1.02)],[(0,1,2,3)],HAIR,0.035)
-# Lapel seams and buttons
-for s in (-1,1):
-    curve_tube("Lapel seam",[(s*0.62,-0.57,1.36),(s*0.39,-0.61,1.05),(s*0.20,-0.60,0.80)],0.012,CLAY)
-uv("Jacket button",(0.54,-0.49,0.54),(0.045,0.025,0.045),TIE,24,16)
+    x=s*.315
+    uv("Eye socket",(x,-.555,2.91),(.285,.085,.155),DARK)
+    uv("Almond half-lidded eye",(x,-.625,2.91),(.255,.052,.105),EYE)
+    uv("Iris",(x+s*.018,-.671,2.895),(.078,.025,.082),IRIS,32,20)
+    uv("Pupil",(x+s*.018,-.691,2.895),(.033,.012,.048),DARK,24,16)
+    curve_tube("Upper eyelid",[(x-.26,-.665,2.935),(x-.13,-.68,2.98),(x+.02,-.685,2.985),(x+.16,-.675,2.96),(x+.25,-.65,2.93)],.025,CLAY)
+    curve_tube("Lower eyelid",[(x-.23,-.655,2.875),(x,-.67,2.85),(x+.23,-.655,2.875)],.012,CLAY)
+    curve_tube("Fine eyebrow",[(x-.23,-.60,3.12),(x,-.64,3.16),(x+.22,-.60,3.12)],.028,HAIR)
+curve_tube("Mouth seam",[(-.16,-.636,2.205),(-.07,-.65,2.19),(0,-.655,2.188),(.08,-.65,2.195),(.16,-.636,2.205)],.009,DARK)
+uv("Lower lip",(0,-.61,2.155),(.12,.025,.026),CLAY)
+# Neck as a smooth tapered surface
+nr=[(1.05,.28,.28),(1.25,.27,.26),(1.72,.25,.25),(1.92,.30,.29)]; vv=[]; ff=[]
+for z,rx,ry in nr:
+    for i in range(N):
+        a=2*math.pi*i/N; vv.append((rx*math.cos(a),.02+ry*math.sin(a),z))
+for j in range(3):
+    for i in range(N):
+        a=j*N+i; b=j*N+(i+1)%N; ff.append((a,b,b+N,a+N))
+mesh_obj("Tapered neck",vv,ff,CLAY)
+# Rounded crown and rear hair mass
+uv("Cranium hair mass",(0,.12,3.57),(.78,.67,.59),HAIR)
+uv("Back hair volume",(0,.32,3.10),(.76,.54,.72),HAIR)
+# Individually shaped swept locks with elliptical cross-sections and pointed tips.
+def sculpt_lock(name,pts,widths):
+    P=[Vector(p) for p in pts]; V=[]; F=[]; sides=12
+    for k,p in enumerate(P):
+        tangent=(P[min(k+1,len(P)-1)]-P[max(k-1,0)]).normalized()
+        side=tangent.cross(Vector((0,1,0))).normalized()
+        if side.length<.1: side=Vector((1,0,0))
+        front=side.cross(tangent).normalized()
+        for i in range(sides):
+            a=2*math.pi*i/sides
+            q=p+side*math.cos(a)*widths[k]+front*math.sin(a)*widths[k]*.58
+            V.append(tuple(q))
+    for k in range(len(P)-1):
+        for i in range(sides):
+            a=k*sides+i; b=k*sides+(i+1)%sides; F.append((a,b,b+sides,a+sides))
+    F.extend([tuple(range(sides-1,-1,-1)),tuple((len(P)-1)*sides+i for i in range(sides))])
+    ob=mesh_obj(name,V,F,HAIR)
+    sm=ob.modifiers.new("Silky lock smoothing","SUBSURF"); sm.levels=1; sm.render_levels=1
+locks=[
+([(-.67,-.36,3.83),(-.63,-.55,3.58),(-.52,-.63,3.25),(-.38,-.62,3.02)],[.20,.18,.12,.004]),
+([(-.42,-.48,4.00),(-.40,-.64,3.72),(-.28,-.69,3.40),(-.18,-.67,3.13)],[.19,.17,.115,.004]),
+([(-.12,-.50,4.07),(-.13,-.66,3.80),(-.04,-.70,3.50),(.04,-.68,3.22)],[.18,.17,.11,.004]),
+([(.16,-.48,4.04),(.28,-.64,3.78),(.36,-.67,3.48),(.31,-.64,3.22)],[.18,.16,.105,.004]),
+([(.43,-.40,3.94),(.55,-.56,3.70),(.57,-.61,3.43),(.48,-.59,3.20)],[.17,.15,.10,.004]),
+([(.66,-.24,3.78),(.70,-.47,3.56),(.66,-.54,3.30),(.58,-.51,3.12)],[.14,.13,.085,.003]),
+([(-.78,-.12,3.65),(-.82,-.32,3.40),(-.76,-.42,3.08),(-.68,-.38,2.86)],[.13,.12,.08,.003]),
+([(.77,-.08,3.67),(.82,-.28,3.42),(.78,-.39,3.12),(.72,-.34,2.91)],[.13,.12,.08,.003]),
+([(-.55,0,3.98),(-.72,-.10,3.80),(-.82,-.16,3.62)],[.14,.11,.003]),
+([(.18,0,4.12),(.02,-.12,4.22),(-.18,-.18,4.15)],[.13,.09,.003])]
+for i,(p,w) in enumerate(locks): sculpt_lock("Sculpted hair lock %02d"%i,p,w)
+# Bust with softer shoulder silhouette and layered clothing
+uv("Upper torso jacket",(0,.12,.62),(1.02,.48,.76),HAIR)
+for s in (-1,1): uv("Shoulder tailoring",(s*.70,.04,.92),(.53,.46,.40),HAIR)
+mesh_obj("Shirt bib",[(-.34,-.37,1.30),(.34,-.37,1.30),(.24,-.43,.35),(-.24,-.43,.35)],[(0,1,2,3)],SHIRT)
+mesh_obj("Left pointed collar",[(-.37,-.40,1.34),(-.05,-.46,1.26),(-.20,-.50,.91)],[(0,1,2)],SHIRT,.01)
+mesh_obj("Right pointed collar",[(.37,-.40,1.34),(.05,-.46,1.26),(.20,-.50,.91)],[(0,1,2)],SHIRT,.01)
+mesh_obj("Tie knot",[(-.085,-.49,1.23),(.085,-.49,1.23),(0,-.53,1.05)],[(0,1,2)],TIE,.01)
+mesh_obj("Tie blade",[(-.07,-.50,1.08),(.07,-.50,1.08),(.14,-.49,.27),(-.14,-.49,.27)],[(0,1,2,3)],TIE,.01)
+mesh_obj("Left tailored lapel",[(-.90,-.30,1.25),(-.37,-.43,1.36),(-.10,-.52,.76),(-.44,-.51,.95)],[(0,1,2,3)],HAIR,.015)
+mesh_obj("Right tailored lapel",[(.90,-.30,1.25),(.37,-.43,1.36),(.10,-.52,.76),(.44,-.51,.95)],[(0,1,2,3)],HAIR,.015)
+for s in (-1,1): curve_tube("Lapel piping",[(s*.66,-.43,1.20),(s*.39,-.55,.96),(s*.18,-.55,.72)],.009,SHIRT)
 
 # Studio background and lighting
 bevel_cube("Backdrop",(0,1.3,2.1),(200,0.2,200),BG,0.0)
@@ -166,9 +173,9 @@ area("Hair rim",(1,2,5.5),1000,3.0,(0.85,0.90,1.0))
 
 cam_data=bpy.data.cameras.new("Portrait camera")
 cam=bpy.data.objects.new("Portrait camera",cam_data); bpy.context.collection.objects.link(cam)
-cam.location=(0,-9.5,2.35); target=Vector((0,-0.05,2.25))
+cam.location=(2.2,-9,3.05); target=Vector((0,0,2.35))
 cam.rotation_euler=(target-Vector(cam.location)).to_track_quat("-Z","Y").to_euler()
-cam_data.type="ORTHO"; cam_data.ortho_scale=5.05
+cam_data.type="ORTHO"; cam_data.ortho_scale=4.55
 scene=bpy.context.scene; scene.camera=cam
 scene.render.engine="BLENDER_EEVEE_NEXT"
 scene.eevee.taa_render_samples=64
