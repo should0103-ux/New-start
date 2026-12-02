@@ -1,0 +1,13 @@
+{
+  "name": "new-start-3d-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Persistent Three.js workspace for 3D scene development.",
+  "scripts": {
+    "check:three": "node -e \"import('three').then(m=>console.log('Three.js ready:',m.REVISION))\""
+  },
+  "dependencies": {
+    "three": "^0.182.0"
+  }
+}
