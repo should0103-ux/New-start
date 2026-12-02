@@ -38,6 +38,9 @@ jobs:
           set -euo pipefail
           curl -LsSf https://astral.sh/uv/install.sh | sh
           export PATH="$HOME/.local/bin:$PATH"
+          MCP_SOURCE="$RUNNER_TEMP/mcp-for-blender"
+          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git "$MCP_SOURCE"
+          if [ "$?" -ne 0 ]; then echo "Could not clone official MCP for Blender repository"; exit 1; fi
           BLENDER_VERSION="$(blender --version | sed -n '1s/Blender \([0-9]*\.[0-9]*\).*/\1/p')"
           if [ -z "$BLENDER_VERSION" ]; then
             echo "Could not detect Blender version"
@@ -49,7 +52,9 @@ jobs:
           export PYTHONUTF8=1
           echo "Blender version: $BLENDER_VERSION"
           echo "Add-ons directory: $ADDONS_DIR"
-          uvx mcp-for-blender install-addon
+          uvx --from "$MCP_SOURCE" mcp-for-blender install-addon
+          echo "MCP_FOR_BLENDER_SOURCE=$MCP_SOURCE" >> "$GITHUB_ENV"
+          echo "UVX_EXE=$HOME/.local/bin/uvx" >> "$GITHUB_ENV"
           find "$HOME/.config/blender" -type f -name "blender_mcp.py" -print -quit | grep -q .
           echo "MCP_ADDON_INSTALL_VERIFIED"
 
@@ -139,6 +144,7 @@ jobs:
           npm install --prefix "$CLIENT_DIR" @modelcontextprotocol/sdk
           cp "$GITHUB_WORKSPACE/mcp-build.mjs" "$CLIENT_DIR/mcp-build.mjs"
           export UVX_EXE="$HOME/.local/bin/uvx"
+          export MCP_FOR_BLENDER_SOURCE="$RUNNER_TEMP/mcp-for-blender"
           node "$CLIENT_DIR/mcp-build.mjs"
 
       - name: Upload Blender model and preview
