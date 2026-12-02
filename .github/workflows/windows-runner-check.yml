@@ -295,8 +295,24 @@ jobs:
 
           if (-not (Test-Path $startupScript)) { throw "Blender MCP bootstrap script was not created." }
           $env:BLENDERMCP_NO_UPDATE_CHECK = "1"
-          $blenderArgs = @("--gpu-backend", "opengl", "--factory-startup", "-noaudio", "--log-file", $blenderLog, "--addons", "blender_mcp", "--python-exit-code", "17", "--python", $startupScript)
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal -WorkingDirectory $env:GITHUB_WORKSPACE
+          $probeScript = Join-Path $env:RUNNER_TEMP "blender-python-cli-probe.py"
+          $probeResult = Join-Path $env:RUNNER_TEMP "blender-python-cli-probe.txt"
+          @"
+          from pathlib import Path
+          import bpy
+          Path(r"$probeResult").write_text("BLENDER_CLI_PYTHON_OK " + bpy.app.version_string, encoding="utf-8")
+          print("BLENDER_CLI_PYTHON_OK", bpy.app.version_string)
+          "@ | Set-Content -Path $probeScript -Encoding utf8
+          & $blenderExe --background --factory-startup --python-exit-code 17 --python $probeScript
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $probeResult)) { throw "Blender command-line Python preflight failed; the interactive startup script cannot be trusted." }
+          Write-Host (Get-Content $probeResult -Raw)
+
+          $argumentString = "--gpu-backend opengl --factory-startup --no-splash -noaudio --log-file `"$blenderLog`" --addons blender_mcp --python-exit-code 17 --python `"$startupScript`""
+          Write-Host "BLENDER_ARGUMENT_STRING=$argumentString"
+          Write-Host "BLENDER_BOOTSTRAP_SCRIPT_BYTES=$((Get-Item $startupScript).Length)"
+          $blender = Start-Process -FilePath $blenderExe -ArgumentList $argumentString -PassThru -WindowStyle Normal -WorkingDirectory $env:GITHUB_WORKSPACE
+          $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $($blender.Id)" -ErrorAction SilentlyContinue
+          if ($processInfo) { Write-Host "BLENDER_PROCESS_COMMAND_LINE=$($processInfo.CommandLine)" }
           Write-Host "Started interactive Blender PID $($blender.Id) with the official add-on and startup diagnostics."
 
           $deadline = (Get-Date).AddMinutes(4)
@@ -369,6 +385,9 @@ jobs:
             ${{ github.workspace }}/anime_character_bust.blend
             ${{ github.workspace }}/anime_bust_preview.png
             ${{ runner.temp }}/blender-mcp-startup.log
+            ${{ runner.temp }}/blender-mcp-bootstrap.txt
+            ${{ runner.temp }}/start-blender-mcp.py
+            ${{ runner.temp }}/blender-python-cli-probe.txt
             ${{ runner.temp }}/mcp-client.log
           if-no-files-found: warn
           retention-days: 14
