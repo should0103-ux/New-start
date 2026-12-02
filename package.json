@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Persistent Three.js workspace for 3D scene development.",
   "scripts": {
-    "check:three": "node -e \"import('three').then(m=>console.log('Three.js ready:',m.REVISION))\""
+    "check:three": "node -e \"import('three').then(m=>console.log('Three.js ready:',m.REVISION))\"",
+    "build:character": "blender --background --python character/build_character.py"
   },
   "dependencies": {
     "three": "^0.182.0"
