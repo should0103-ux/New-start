@@ -10,6 +10,11 @@ on:
 
 permissions:
   contents: read
+  actions: write
+
+concurrency:
+  group: blender-mcp-windows-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows-setup:
@@ -18,6 +23,28 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Cancel older temporary Windows MCP runners
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $staleRunIds = @(46906832663, 46908970247, 46909300822)
+          foreach ($staleRunId in $staleRunIds) {
+            if ([long]$staleRunId -eq [long]$env:GITHUB_RUN_ID) { continue }
+            try {
+              $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$staleRunId/cancel"
+              Invoke-RestMethod -Method Post -Uri $uri -Headers $headers | Out-Null
+              Write-Host "Cancelled older temporary Windows MCP run $staleRunId."
+            } catch {
+              Write-Host "Older Windows MCP run $staleRunId was already stopped or could not be cancelled."
+            }
+          }
 
       - name: Verify Windows runner
         shell: pwsh
@@ -156,7 +183,7 @@ jobs:
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
-          hostname: github-windows-runner
+          hostname: github-windows-runner-${{ github.run_number }}
 
       - name: Configure private RDP access
         continue-on-error: true
@@ -347,7 +374,7 @@ jobs:
           $keepMinutes = 5
           if ($env:MCP_VERIFIED -eq "true") { $keepMinutes = 345 }
           Write-Host "Keeping the Windows desktop available for $keepMinutes minutes."
-          Write-Host "Find github-windows-runner in your Tailscale device list."
+          Write-Host "Find github-windows-runner-$env:GITHUB_RUN_NUMBER in your Tailscale device list."
           $end = (Get-Date).AddMinutes($keepMinutes)
           while ((Get-Date) -lt $end) {
             Start-Sleep -Seconds 30
