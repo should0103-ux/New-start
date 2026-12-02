@@ -1,6 +1,11 @@
 name: Windows Runner and 3D Tools Setup
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-runner-check.yml'
+      - 'mcp-build.mjs'
   workflow_dispatch:
 
 permissions:
@@ -11,6 +16,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Verify Windows runner
         shell: pwsh
         run: |
@@ -33,6 +41,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $mcpRepo = Join-Path $env:RUNNER_TEMP "mcp-for-blender"
+          git clone --depth 1 https://github.com/ahujasid/mcp-for-blender.git $mcpRepo
+          if ($LASTEXITCODE -ne 0) { throw "Could not clone the official ahujasid/mcp-for-blender repository." }
+          Write-Host "Official MCP source checkout: $mcpRepo"
           $installLog = Join-Path $env:RUNNER_TEMP "mcp-addon-install.log"
           Start-Transcript -Path $installLog -Force
           try {
@@ -58,6 +70,8 @@ jobs:
             $addonsDir = Join-Path $env:APPDATA "Blender Foundation\Blender\$blenderVersion\scripts\addons"
             New-Item -ItemType Directory -Force -Path $addonsDir | Out-Null
             $env:BLENDERMCP_ADDONS_DIR = $addonsDir
+            Add-Content -Path $env:GITHUB_ENV -Value "MCP_FOR_BLENDER_SOURCE=$mcpRepo" -Encoding utf8
+            Add-Content -Path $env:GITHUB_ENV -Value "BLENDERMCP_ADDONS_DIR=$addonsDir" -Encoding utf8
             Write-Host "Blender version: $blenderVersion"
             Write-Host "Explicit Blender add-ons directory: $addonsDir"
             # Force Python stdout/stderr to UTF-8: the installer prints a Unicode arrow,
@@ -66,7 +80,9 @@ jobs:
             $env:PYTHONUTF8 = "1"
             chcp 65001 | Out-Null
             Write-Host "Installing official MCP for Blender add-on with UTF-8 console encoding..."
-            & $uvxExe mcp-for-blender install-addon
+            Push-Location $mcpRepo
+            try { & $uvxExe --from $mcpRepo mcp-for-blender install-addon }
+            finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { throw "mcp-for-blender install-addon returned exit code $LASTEXITCODE." }
             Write-Host "Checking Blender add-on install locations..."
             $addonRoot = Join-Path $env:APPDATA "Blender Foundation\Blender"
@@ -78,15 +94,19 @@ jobs:
             if ($addonMatches.Count -eq 0) {
               throw "Installer returned success but no MCP add-on files were found under $addonRoot."
             }
-            Write-Host "MCP_ADDON_INSTALL_VERIFIED"
-            & $uvxExe mcp-for-blender --help
+            $installedAddon = Join-Path $addonsDir "blender_mcp.py"
+            if (-not (Test-Path $installedAddon)) { throw "Expected installed add-on file was not found: $installedAddon" }
+            $addonText = Get-Content $installedAddon -Raw
+            if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*17") { throw "Installed add-on does not declare protocol 17." }
+            Write-Host "MCP_ADDON_INSTALL_VERIFIED protocol=17"
+            Add-Content -Path $env:GITHUB_ENV -Value "UVX_EXE=$uvxExe" -Encoding utf8
+            & $uvxExe --from $mcpRepo mcp-for-blender --help
             if ($LASTEXITCODE -ne 0) { throw "MCP server package could not start." }
           } finally {
             Stop-Transcript
           }
 
       - name: Install Blender Agent Skills
-        continue-on-error: true
         shell: pwsh
         run: |
           $skillsRepo = Join-Path $env:RUNNER_TEMP "blender-skills"
@@ -100,130 +120,12 @@ jobs:
             $skillsDir = Join-Path $HOME ".agents\skills"
             $installedSkills = @(Get-ChildItem $skillsDir -Directory -ErrorAction SilentlyContinue)
             Write-Host "Installed Blender skill folders: $($installedSkills.Count)"
+            if ($installedSkills.Count -lt 28) { throw "Expected 28 Blender Agent Skills, found $($installedSkills.Count)." }
             python .\tools\validate_skills.py
             if ($LASTEXITCODE -ne 0) { Write-Warning "Skill validator reported issues; MCP connection verification will continue." }
           } finally {
             Pop-Location
           }
-      - name: Enable Blender MCP add-on and launch Blender
-        shell: pwsh
-        run: |
-          $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $blenderExe) { throw "Blender executable not found." }
-
-          # The package installer places the official add-on at blender_mcp.py.
-          # Enable it inside the same interactive Blender process that must host
-          # the socket; enabling it in a short-lived --background process is not
-          # sufficient to keep its listener alive.
-          $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
-          $startupLog = Join-Path $env:RUNNER_TEMP "blender-mcp-bootstrap.txt"
-          $startupScript = Join-Path $env:RUNNER_TEMP "start-blender-mcp.py"
-          @'
-          import bpy
-          import addon_utils
-          import os
-          import socket
-          import traceback
-
-          log_path = os.environ.get("BLENDERMCP_BOOT_LOG", "blender-mcp-bootstrap.txt")
-          def log(message):
-              with open(log_path, "a", encoding="utf-8") as stream:
-                  stream.write(str(message) + "\n")
-                  stream.flush()
-
-          def start_and_check():
-              try:
-                  log("BLENDER_BACKGROUND=" + str(bpy.app.background))
-                  if bpy.app.background:
-                      log("ERROR: Blender started in background mode; the add-on requires the interactive UI.")
-                      return None
-
-                  enabled = {item.module for item in bpy.context.preferences.addons}
-                  log("ENABLED_MODULES=" + ",".join(sorted(enabled)))
-                  if "blender_mcp" not in enabled:
-                      result = addon_utils.enable("blender_mcp", default_set=True)
-                      log("ADDON_UTILS_ENABLE=" + str(result))
-                  else:
-                      log("ADDON_ALREADY_ENABLED")
-
-                  scene = bpy.context.scene
-                  if scene is None:
-                      log("SCENE_NOT_READY")
-                      return 1.0
-                  if not scene.blendermcp_auto_start_server:
-                      scene.blendermcp_auto_start_server = True
-                      log("AUTO_START_ENABLED")
-
-                  # The add-on's own registration schedules its supported
-                  # auto-start timer. Invoke its real UI operator as a fallback.
-                  try:
-                      result = bpy.ops.blendermcp.start_server()
-                      log("START_SERVER_OPERATOR=" + str(result))
-                  except Exception:
-                      log("START_SERVER_OPERATOR_EXCEPTION")
-                      log(traceback.format_exc())
-
-                  server = getattr(bpy.types, "blendermcp_server", None)
-                  if server is not None:
-                      log("ADDON_SERVER_RUNNING=" + str(server.running))
-                      log("ADDON_SERVER_SERVING=" + str(server.is_serving()))
-                  else:
-                      log("ADDON_SERVER_OBJECT_MISSING")
-              except Exception:
-                  log("BLENDER_BOOTSTRAP_EXCEPTION")
-                  log(traceback.format_exc())
-              return None
-
-          log("BLENDER_MCP_BOOTSTRAP_BEGIN")
-          log("BLENDER_VERSION=" + bpy.app.version_string)
-          addon_utils.modules(refresh=True)
-          bpy.app.timers.register(start_and_check, first_interval=3.0)
-          '@ | Set-Content -Path $startupScript -Encoding UTF8
-
-          $env:BLENDERMCP_BOOT_LOG = $startupLog
-          if (-not (Test-Path $startupScript)) { throw "Blender MCP bootstrap script was not created." }
-          Write-Host "Bootstrap script path: $startupScript"
-          Get-Content $startupScript | Write-Host
-          $blenderArgs = "--gpu-backend opengl --factory-startup --noaudio --python `"$startupScript`" --python-exit-code 17 --log-file `"$blenderLog`""
-          $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal
-          Write-Host "Started interactive Blender process PID $($blender.Id); enabling the official add-on and waiting for its socket."
-          $deadline = (Get-Date).AddMinutes(3)
-          $connected = $false
-          while ((Get-Date) -lt $deadline) {
-            if ($blender.HasExited) {
-              if (Test-Path $startupLog) { Get-Content $startupLog -Tail 100 | Write-Host }
-              if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 100 | Write-Host }
-              throw "Interactive Blender exited before its MCP socket started."
-            }
-            try {
-              $tcp = [System.Net.Sockets.TcpClient]::new()
-              $task = $tcp.ConnectAsync("127.0.0.1",9876)
-              if ($task.Wait(1000) -and $tcp.Connected) { $connected = $true; $tcp.Close(); break }
-              $tcp.Close()
-            } catch {}
-            Start-Sleep -Seconds 2
-          }
-          if (-not $connected) {
-            if (Test-Path $startupLog) { Get-Content $startupLog -Tail 120 | Write-Host }
-            if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 120 | Write-Host }
-            throw "Blender MCP socket did not start on localhost:9876 after enabling the add-on in the live UI process."
-          }
-          if (Test-Path $startupLog) { Get-Content $startupLog -Tail 80 | Write-Host }
-          Write-Host "BLENDER_MCP_SOCKET_LISTENING"
-          Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
-
-      - name: Connect MCP client and build the 3D character
-        shell: pwsh
-        run: |
-          $clientDir = Join-Path $env:RUNNER_TEMP "mcp-client"
-          New-Item -ItemType Directory -Force -Path $clientDir | Out-Null
-          npm install --prefix $clientDir @modelcontextprotocol/sdk
-          if ($LASTEXITCODE -ne 0) { throw "MCP client SDK installation failed." }
-          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "mcp-build.mjs") (Join-Path $clientDir "mcp-build.mjs") -Force
-          $env:UVX_EXE = Join-Path $HOME ".local\bin\uvx.exe"
-          node (Join-Path $clientDir "mcp-build.mjs")
-          if ($LASTEXITCODE -ne 0) { throw "MCP handshake or model build failed." }
-
       - name: Install Remotion and Three.js
         shell: pwsh
         run: |
@@ -280,18 +182,91 @@ jobs:
           New-NetFirewallRule -DisplayName "RDP only over Tailscale" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress "100.64.0.0/10" -Action Allow | Out-Null
           Write-Host "RDP configured for the private Tailscale address range only. Password was not printed."
 
-      - name: Upload Blender model and preview
+      - name: Enable Blender MCP add-on and launch Blender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $blenderExe) { throw "Blender executable not found." }
+
+          $addonFile = Join-Path $env:BLENDERMCP_ADDONS_DIR "blender_mcp.py"
+          if (-not (Test-Path $addonFile)) { throw "Official Blender MCP add-on file is missing: $addonFile" }
+          $addonText = Get-Content $addonFile -Raw
+          if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*17") { throw "Blender MCP add-on protocol version is not 17." }
+
+          # Use Blender's native --addons startup option so the add-on is loaded
+          # by the actual persistent UI process. The add-on's own registration
+          # timer starts its TCP bridge after the UI and scene are ready.
+          $helpText = (& $blenderExe --help 2>&1 | Out-String)
+          if ($helpText -notmatch "--addons") { throw "This Blender build does not expose the native --addons startup option." }
+
+          $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
+          $env:BLENDERMCP_NO_UPDATE_CHECK = "1"
+          $blenderArgs = @("--gpu-backend", "opengl", "--factory-startup", "--noaudio", "--addons", "blender_mcp", "--log-file", $blenderLog)
+          $blender = Start-Process -FilePath $blenderExe -ArgumentList $blenderArgs -PassThru -WindowStyle Normal -WorkingDirectory $env:GITHUB_WORKSPACE
+          Write-Host "Started interactive Blender PID $($blender.Id) with native --addons blender_mcp."
+
+          $deadline = (Get-Date).AddMinutes(4)
+          $connected = $false
+          while ((Get-Date) -lt $deadline) {
+            if ($blender.HasExited) {
+              Write-Host "Blender exited with code $($blender.ExitCode)."
+              if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 160 | Write-Host }
+              throw "Blender exited before the MCP listener became available."
+            }
+            $tcp = $null
+            try {
+              $tcp = [System.Net.Sockets.TcpClient]::new()
+              $task = $tcp.ConnectAsync("127.0.0.1", 9876)
+              if ($task.Wait(1000) -and $tcp.Connected) { $connected = $true; break }
+            } catch {
+            } finally {
+              if ($tcp) { $tcp.Dispose() }
+            }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $connected) {
+            Write-Host "Blender log tail:"
+            if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 240 | Write-Host }
+            Get-Process blender -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, StartTime | Format-Table | Out-String | Write-Host
+            throw "Blender MCP TCP socket did not listen on 127.0.0.1:9876."
+          }
+          Write-Host "BLENDER_MCP_SOCKET_LISTENING"
+          Write-Host "BLENDER_MCP_ADDON_LOADED_VIA_NATIVE_STARTUP"
+          Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
+          if (Test-Path $blenderLog) { Get-Content $blenderLog -Tail 100 | Write-Host }
+
+      - name: Connect MCP client and build the 3D character
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Test-Path $env:UVX_EXE)) { throw "Persisted uvx executable path is missing." }
+          if (-not (Test-Path $env:MCP_FOR_BLENDER_SOURCE)) { throw "Official MCP source checkout is missing." }
+          $clientDir = Join-Path $env:RUNNER_TEMP "mcp-client"
+          New-Item -ItemType Directory -Force -Path $clientDir | Out-Null
+          npm install --prefix $clientDir @modelcontextprotocol/sdk
+          if ($LASTEXITCODE -ne 0) { throw "MCP client SDK installation failed." }
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "mcp-build.mjs") (Join-Path $clientDir "mcp-build.mjs") -Force
+          $clientLog = Join-Path $env:RUNNER_TEMP "mcp-client.log"
+          node (Join-Path $clientDir "mcp-build.mjs") *>&1 | Tee-Object -FilePath $clientLog
+          if ($LASTEXITCODE -ne 0) { throw "MCP handshake, tool enumeration, add-on status check, or live Blender operation failed." }
+          Write-Host "MCP_CLIENT_AND_LIVE_BLENDER_OPERATION_VERIFIED"
+
+      - name: Upload Blender model, preview and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: anime-character-bust
+          name: blender-mcp-verification
           path: |
             ${{ github.workspace }}/anime_character_bust.blend
             ${{ github.workspace }}/anime_bust_preview.png
+            ${{ runner.temp }}/blender-mcp-startup.log
+            ${{ runner.temp }}/mcp-client.log
           if-no-files-found: warn
           retention-days: 14
 
       - name: Keep temporary Windows desktop available
+        if: always()
         shell: pwsh
         run: |
           Write-Host "Windows runner is ready. Find github-windows-runner in your Tailscale device list."
