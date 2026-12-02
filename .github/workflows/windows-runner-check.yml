@@ -34,7 +34,7 @@ jobs:
             Accept = "application/vnd.github+json"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
-          $staleRunIds = @(46906832663, 46908970247, 46909300822)
+          $staleRunIds = @(46906832663, 46908970247, 46909300822, 46909757111)
           foreach ($staleRunId in $staleRunIds) {
             if ([long]$staleRunId -eq [long]$env:GITHUB_RUN_ID) { continue }
             try {
@@ -368,7 +368,7 @@ jobs:
           retention-days: 14
 
       - name: Keep temporary Windows desktop available
-        if: always()
+        if: always() && !cancelled()
         shell: pwsh
         run: |
           $keepMinutes = 5
