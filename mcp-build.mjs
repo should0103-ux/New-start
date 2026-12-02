@@ -125,7 +125,10 @@ print("ANIME_BUST_MODEL_SAVED")
 `;
 
 const client=new Client({name:"blender-mcp-reference-character",version:"1.0.0"});
-const transport=new StdioClientTransport({command:process.env.UVX_EXE,args:["mcp-for-blender"],env:process.env,stderr:"inherit"});
+if(!process.env.UVX_EXE) throw new Error("UVX_EXE is not configured");
+if(!process.env.MCP_FOR_BLENDER_SOURCE) throw new Error("MCP_FOR_BLENDER_SOURCE is not configured");
+console.log("MCP_SERVER_SOURCE="+process.env.MCP_FOR_BLENDER_SOURCE);
+const transport=new StdioClientTransport({command:process.env.UVX_EXE,args:["--from",process.env.MCP_FOR_BLENDER_SOURCE,"mcp-for-blender"],env:process.env,stderr:"inherit"});
 try {
  await client.connect(transport);
  const listed=await client.listTools(); const names=listed.tools.map(t=>t.name);
