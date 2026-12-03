@@ -61,8 +61,36 @@ jobs:
       - name: Install Blender and FFmpeg
         shell: pwsh
         run: |
-          choco install blender ffmpeg -y --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "Chocolatey installation failed." }
+          $ErrorActionPreference = "Stop"
+          $blenderExe = $null
+          # Prefer Microsoft's Windows Package Manager; Chocolatey has recently
+          # returned transient 503 responses for Blender metadata on hosted runners.
+          if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
+            winget install --id BlenderFoundation.Blender --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+            if ($LASTEXITCODE -ne 0) { Write-Warning "winget Blender install failed with exit code $LASTEXITCODE; trying Chocolatey." }
+          }
+          $candidatePaths = @(
+            "$env:ProgramFiles\Blender Foundation\Blender\blender.exe",
+            "$env:ProgramFiles\Blender Foundation\Blender 5.0\blender.exe",
+            "$env:LOCALAPPDATA\Programs\Blender Foundation\Blender\blender.exe"
+          )
+          foreach ($path in $candidatePaths) { if (Test-Path $path) { $blenderExe = $path; break } }
+          if (-not $blenderExe) {
+            choco install blender -y --no-progress --execution-timeout=900
+            if ($LASTEXITCODE -ne 0) { throw "Blender installation failed through both winget and Chocolatey." }
+          }
+          $blenderExe = Get-Command blender.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+          if (-not $blenderExe) {
+            $blenderExe = Get-ChildItem "$env:ProgramFiles\Blender Foundation","$env:LOCALAPPDATA\Programs\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $blenderExe) { throw "Blender executable could not be located after installation." }
+          Write-Host "BLENDER_EXECUTABLE=$blenderExe"
+          & $blenderExe --version
+          if ($LASTEXITCODE -ne 0) { throw "Installed Blender executable failed its version check." }
+          Add-Content -Path $env:GITHUB_ENV -Value "BLENDER_EXE=$blenderExe" -Encoding utf8
+          choco install ffmpeg -y --no-progress --execution-timeout=900
+          if ($LASTEXITCODE -ne 0 -and -not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) { throw "FFmpeg installation failed and no executable is available." }
+          ffmpeg -version
 
       - name: Install Blender MCP add-on
         shell: pwsh
