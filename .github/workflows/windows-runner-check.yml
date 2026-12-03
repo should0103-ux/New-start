@@ -117,7 +117,8 @@ jobs:
             # created its per-user config tree yet. Determine the installed version,
             # create the supported legacy add-ons folder, and point the official
             # installer at it explicitly.
-            $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            $blenderExe = $env:BLENDER_EXE
+          if (-not $blenderExe -or -not (Test-Path $blenderExe)) { $blenderExe = Get-ChildItem "$env:ProgramFiles\Blender Foundation","$env:LOCALAPPDATA\Programs\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
             if (-not $blenderExe) { throw "Blender executable not found before MCP add-on installation." }
             $versionOutput = & $blenderExe --version | Select-Object -First 1
             if ($versionOutput -notmatch "Blender (\d+\.\d+)") { throw "Could not parse installed Blender version from: $versionOutput" }
@@ -241,7 +242,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $blenderExe = Get-ChildItem "C:\Program Files\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          $blenderExe = $env:BLENDER_EXE
+          if (-not $blenderExe -or -not (Test-Path $blenderExe)) { $blenderExe = Get-ChildItem "$env:ProgramFiles\Blender Foundation","$env:LOCALAPPDATA\Programs\Blender Foundation" -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
           if (-not $blenderExe) { throw "Blender executable not found." }
 
           $addonsDir = $env:BLENDERMCP_ADDONS_DIR
