@@ -346,10 +346,14 @@ jobs:
           $psi.FileName = $blenderExe
           $psi.WorkingDirectory = $env:GITHUB_WORKSPACE
           $psi.UseShellExecute = $false
+          # GitHub-hosted Windows runners do not provide a reliable interactive
+          # OpenGL desktop session. Run Blender headlessly as a persistent
+          # background application; the official add-on still owns the TCP
+          # server and the MCP client below performs the real protocol calls.
           $blenderArgs = @(
+            "--background",
             "--factory-startup",
-            "--no-splash",
-            "-noaudio",
+            "--noaudio",
             "--log-file", $blenderLog,
             "--python-exit-code", "17",
             "--python-expr", $pythonExpr,
