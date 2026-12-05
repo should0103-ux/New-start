@@ -153,8 +153,8 @@ jobs:
             $installedAddon = Join-Path $addonsDir "blender_mcp.py"
             if (-not (Test-Path $installedAddon)) { throw "Expected installed add-on file was not found: $installedAddon" }
             $addonText = Get-Content $installedAddon -Raw
-            if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*17") { throw "Installed add-on does not declare protocol 17." }
-            Write-Host "MCP_ADDON_INSTALL_VERIFIED protocol=17"
+            if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*18") { throw "Installed add-on does not declare protocol 17." }
+            Write-Host "MCP_ADDON_INSTALL_VERIFIED protocol=18"
             Add-Content -Path $env:GITHUB_ENV -Value "UVX_EXE=$uvxExe" -Encoding utf8
             & $uvxExe --from $mcpRepo mcp-for-blender --help
             if ($LASTEXITCODE -ne 0) { throw "MCP server package could not start." }
@@ -250,7 +250,7 @@ jobs:
           $addonFile = Join-Path $addonsDir "blender_mcp.py"
           if (-not (Test-Path $addonFile)) { throw "Official Blender MCP add-on file is missing: $addonFile" }
           $addonText = Get-Content $addonFile -Raw
-          if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*17") { throw "Blender MCP add-on protocol version is not 17." }
+          if ($addonText -notmatch "ADDON_PROTOCOL_VERSION\s*=\s*18") { throw "Blender MCP add-on protocol version is not 18." }
 
           $blenderLog = Join-Path $env:RUNNER_TEMP "blender-mcp-startup.log"
           $startupLog = Join-Path $env:RUNNER_TEMP "blender-mcp-bootstrap.txt"
@@ -276,10 +276,6 @@ jobs:
           def start_server():
               try:
                   log("BLENDER_BACKGROUND=" + str(bpy.app.background))
-                  if bpy.app.background:
-                      log("ERROR: Blender is in background mode.")
-                      return None
-
                   if addon_dir not in sys.path:
                       sys.path.insert(0, addon_dir)
                   addon_utils.modules(refresh=True)
@@ -297,10 +293,6 @@ jobs:
                   log("ADDON_PROTOCOL_VERSION=" + str(getattr(blender_mcp, "ADDON_PROTOCOL_VERSION", "unknown")))
 
                   scene = bpy.context.scene
-                  if not scene.blendermcp_auto_start_server:
-                      scene.blendermcp_auto_start_server = True
-                      log("AUTO_START_ENABLED")
-
                   result = bpy.ops.blendermcp.start_server()
                   log("START_SERVER_OPERATOR=" + str(result))
                   server = getattr(bpy.types, "blendermcp_server", None)
@@ -346,12 +338,10 @@ jobs:
           $psi.FileName = $blenderExe
           $psi.WorkingDirectory = $env:GITHUB_WORKSPACE
           $psi.UseShellExecute = $false
-          # GitHub-hosted Windows runners do not provide a reliable interactive
-          # OpenGL desktop session. Run Blender headlessly as a persistent
-          # background application; the official add-on still owns the TCP
-          # server and the MCP client below performs the real protocol calls.
+          # The official add-on refuses to start its TCP bridge in
+          # bpy.app.background mode. Launch a real GUI Blender process so
+          # its registered operator and main-thread timer can own the listener.
           $blenderArgs = @(
-            "--background",
             "--factory-startup",
             "--noaudio",
             "--log-file", $blenderLog,
@@ -403,9 +393,9 @@ jobs:
 
           $bootstrapText = if (Test-Path $startupLog) { Get-Content $startupLog -Raw } else { "" }
           if ($bootstrapText -notmatch "BLENDER_MCP_ADDON_ENABLED=True") { throw "TCP port opened, but the official Blender MCP add-on was not confirmed enabled." }
-          if ($bootstrapText -notmatch "ADDON_PROTOCOL_VERSION=17") { throw "The loaded Blender add-on did not report protocol version 17." }
+          if ($bootstrapText -notmatch "ADDON_PROTOCOL_VERSION=18") { throw "The loaded Blender add-on did not report protocol version 18." }
           if ($bootstrapText -notmatch "SERVER_SERVING=True") { throw "TCP port opened, but the Blender MCP server did not report serving." }
-          Write-Host "BLENDER_MCP_ADDON_ENABLED_PROTOCOL_17_AND_SERVER_SERVING"
+          Write-Host "BLENDER_MCP_ADDON_ENABLED_PROTOCOL_18_AND_SERVER_SERVING"
           Write-Host "BLENDER_MCP_SOCKET_LISTENING"
           Write-Host "BLENDER_MCP_INTERACTIVE_PID=$($blender.Id)"
 
