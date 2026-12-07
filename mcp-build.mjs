@@ -142,7 +142,7 @@ try {
  const status=await client.callTool({name:"get_addon_status",arguments:{user_prompt:"Build a detailed Blender anime bust from the user's two image references: graphite pencil anime schoolboy portrait and iridescent 3D bust render."}});
  const statusText=(status.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n");
  console.log("ADDON_STATUS_DIAGNOSTIC="+statusText.slice(0,1800));
- if(!status.isError && statusText.includes('"up_to_date": true') && statusText.includes('"protocol_version": 17')) {
+ if(!status.isError && statusText.includes('"up_to_date": true') && statusText.includes('"protocol_version": 18')) {
   console.log("BLENDER_ADDON_HANDSHAKE_VERIFIED");
  } else {
   console.log("BLENDER_ADDON_STATUS_DIAGNOSTIC_WARNING=Status report unavailable; requiring the MCP server handshake log and successful live Blender operation instead.");
